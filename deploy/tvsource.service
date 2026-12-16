@@ -16,6 +16,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true
 ProtectSystem=strict
+UMask=0077
 ReadWritePaths=/var/tvsource/output /var/lib/tvsource
 
 [Install]

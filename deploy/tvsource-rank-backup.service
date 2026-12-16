@@ -1,0 +1,17 @@
+[Unit]
+Description=Backup TVSource ranking database
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=tvsource
+Group=tvsource
+WorkingDirectory=/opt/tvsource
+EnvironmentFile=/etc/tvsource/tvsource.env
+ExecStart=/usr/bin/python3 -B scripts/rank_backup.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+UMask=0077
+ReadWritePaths=/var/lib/tvsource

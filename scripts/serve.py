@@ -11,6 +11,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common
 import pan_adapter
+import rank_web
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT_DIR = os.environ.get("TVSOURCE_OUTPUT_DIR", os.path.join(ROOT, "output"))
@@ -139,6 +140,8 @@ class TVSourceHandler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=OUTPUT_DIR, **kwargs)
 
     def do_GET(self):
+        if rank_web.handle_rank(self):
+            return
         if handle_pan(self):
             return
         if urllib.parse.urlsplit(self.path).path == "/tv":
@@ -147,6 +150,16 @@ class TVSourceHandler(SimpleHTTPRequestHandler):
             self.send_error(404)
             return
         super().do_GET()
+
+    def do_POST(self):
+        if rank_web.handle_rank(self):
+            return
+        self.send_error(405)
+
+    def do_HEAD(self):
+        if rank_web.handle_rank(self):
+            return
+        super().do_HEAD()
 
     def log_message(self, format_string, *args):
         path = urllib.parse.urlsplit(self.path).path

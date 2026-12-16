@@ -164,6 +164,20 @@ def render_pan_sites(pan_sources: list, base_url: str) -> list:
     return sites
 
 
+def render_rank_site(base_url: str) -> dict:
+    return {
+        "key": "rank_custom",
+        "name": "自制榜单",
+        "type": 1,
+        "api": base_url.rstrip("/") + "/rank/cms",
+        "indexs": 1,
+        "searchable": 0,
+        "quickSearch": 0,
+        "filterable": 0,
+        "timeout": 10,
+    }
+
+
 def sync_static_assets(destination: str, source_dir: str = ""):
     source = source_dir or os.path.join(ROOT, "output")
     destination = os.path.abspath(destination)
@@ -216,9 +230,11 @@ def main() -> None:
     if not records:
         raise SystemExit("没有达到入选标准的站点，拒绝生成空配置")
     config = render(records)
+    config["sites"].insert(0, render_rank_site(args.base_url))
     config["sites"].extend(render_pan_sites(pan_sources, args.base_url))
     output_path = os.path.abspath(args.output)
     common.atomic_write(output_path, json.dumps(config, ensure_ascii=False, indent=2))
+    os.chmod(output_path, 0o644)
     sync_static_assets(os.path.dirname(output_path))
 
     print(f"已生成 {args.output}：{len(config['sites'])} 个站点")
