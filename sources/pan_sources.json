@@ -1,0 +1,31 @@
+[
+  {
+    "key": "pan_wogg_quark",
+    "name": "玩偶哥哥 | 夸克",
+    "mode": "spider",
+    "api": "csp_TvSourcePan",
+      "jar": "/jar/tvsource-pan-v3.jar",
+    "search_path": "/pan/wogg?drive=quark",
+      "search_mode": "wogg",
+      "wogg_base": "https://www.wogg.net",
+    "timeout": 45,
+    "enabled": true
+  },
+  {
+    "key": "pan_sopan",
+    "name": "网盘搜索 | Sopan（旧版推送）",
+    "path": "/pan/sopan",
+    "timeout": 30,
+    "enabled": false
+  },
+  {
+    "key": "pan_quark_jar",
+    "name": "网盘搜索 | 夸克",
+    "mode": "spider",
+    "api": "csp_TvSourcePan",
+    "jar": "/jar/tvsource-pan-v2.jar",
+    "search_path": "/pan/sopan?drive=quark",
+    "timeout": 45,
+    "enabled": true
+  }
+]

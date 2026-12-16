@@ -1,0 +1,22 @@
+[Unit]
+Description=TVSource personal config and search API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tvsource
+Group=tvsource
+WorkingDirectory=/opt/tvsource
+EnvironmentFile=/etc/tvsource/tvsource.env
+ExecStart=/usr/bin/python3 -B scripts/serve.py --host 127.0.0.1 --port 8931
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/tvsource/output /var/lib/tvsource
+
+[Install]
+WantedBy=multi-user.target

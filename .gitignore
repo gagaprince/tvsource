@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+output/.tmp-*.part
+sources/.tmp-*.part
+data/
+spider/build/
+.DS_Store

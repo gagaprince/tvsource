@@ -1,0 +1,18 @@
+[Unit]
+Description=Probe CMS sites and rebuild TVSource config
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=tvsource
+Group=tvsource
+WorkingDirectory=/opt/tvsource
+EnvironmentFile=/etc/tvsource/tvsource.env
+ExecStart=/usr/bin/python3 -B scripts/probe_vod.py
+ExecStart=/usr/bin/python3 -B scripts/build_config.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/tvsource/sources /var/tvsource/output /var/lib/tvsource
