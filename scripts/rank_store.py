@@ -23,15 +23,17 @@ DEFAULT_OUTPUT = os.environ.get(
 )
 
 CATEGORIES = [
-    ("rank_total", "热门总榜"),
     ("rank_tv", "剧集"),
     ("rank_movie", "电影"),
+    ("rank_total", "热门"),
     ("rank_variety", "综艺"),
+    ("rank_cn_anime", "国漫"),
     ("rank_anime", "动漫"),
     ("rank_short", "短剧"),
     ("rank_personal", "个人推荐"),
 ]
 CATEGORY_IDS = [item[0] for item in CATEGORIES]
+DEFAULT_CATEGORY = CATEGORY_IDS[0]
 CATEGORY_NAMES = dict(CATEGORIES)
 AUTOMATIC_IDS = CATEGORY_IDS[:-1]
 PAGE_SIZE = 30
@@ -62,6 +64,27 @@ def normalize_poster(value):
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ValueError("海报必须是 http(s) 地址或本站相对路径")
     return poster
+
+
+def is_douban_poster_url(url):
+    parts = common.urllib.parse.urlsplit(str(url or ""))
+    hostname = (parts.hostname or "").lower()
+    return (
+        parts.scheme == "https"
+        and (hostname == "doubanio.com" or hostname.endswith(".doubanio.com"))
+    )
+
+
+def poster_for_client(url):
+    poster = clean_text(url, 1000)
+    if not is_douban_poster_url(poster):
+        return poster
+    base = os.environ.get("TVSOURCE_BASE_URL", "").strip().rstrip("/")
+    if base.endswith("/tv"):
+        base = base[:-3]
+    if not base:
+        return poster
+    return base + "/rank/poster?url=" + common.urllib.parse.quote(poster, safe="")
 
 
 def hash_password(password, iterations=260000):
@@ -220,12 +243,14 @@ class RankStore:
                             "items": result["items"],
                             "last_success_at": fetched_at,
                             "last_error": "",
+                            "last_warning": clean_text(result.get("warning"), 500),
                             "consecutive_failures": 0,
                         }
                     )
                 else:
                     current["source"] = result.get("source") or previous.get("source") or "unknown"
                     current["last_error"] = clean_text(result.get("error"), 500) or "未获取到有效条目"
+                    current["last_warning"] = ""
                     current["consecutive_failures"] = int(previous.get("consecutive_failures", 0)) + 1
                     current["items"] = previous.get("items") or []
                 categories[category] = current
@@ -311,13 +336,18 @@ class RankStore:
     def cms_payload(self, category=None, page=1, ac="detail"):
         snapshot = self.snapshot()
         if category not in CATEGORY_IDS:
-            category = "rank_total"
+            category = DEFAULT_CATEGORY
         items = snapshot.get("categories", {}).get(category) or []
         total = len(items)
         page = max(1, int(page or 1))
         pagecount = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
         page = min(page, pagecount)
         start = (page - 1) * PAGE_SIZE
+        page_items = []
+        for item in items[start:start + PAGE_SIZE]:
+            client_item = dict(item)
+            client_item["vod_pic"] = poster_for_client(client_item.get("vod_pic"))
+            page_items.append(client_item)
         return {
             "code": 1,
             "msg": "ok",
@@ -328,7 +358,7 @@ class RankStore:
             "class": snapshot.get("class") or [
                 {"type_id": key, "type_name": name} for key, name in CATEGORIES
             ],
-            "list": items[start:start + PAGE_SIZE],
+            "list": page_items,
         }
 
     def health(self):

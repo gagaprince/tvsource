@@ -27,6 +27,10 @@ _refresh_lock = threading.Lock()
 _refresh_process = None
 _store_lock = threading.Lock()
 _default_store = None
+_poster_cache = {}
+_poster_cache_lock = threading.Lock()
+POSTER_CACHE_TTL = 24 * 3600
+POSTER_CACHE_MAX = 128
 
 
 def get_store():
@@ -136,6 +140,61 @@ def send_html(handler, status, text, extra_headers=None):
         handler.send_header(key, value)
     handler.end_headers()
     handler.wfile.write(body)
+
+
+def fetch_poster(url):
+    if not rank_store.is_douban_poster_url(url):
+        raise ValueError("仅支持豆瓣海报地址")
+    headers = {
+        "User-Agent": rank_sources.DOUBAN_HEADERS["User-Agent"],
+        "Referer": "https://m.douban.com/",
+        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+    }
+    status, body, _, response_headers = common.http_request(
+        url, timeout=10, headers=headers, allow_redirects=False
+    )
+    content_type = response_headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+    if status != 200 or not content_type.startswith("image/") or not body:
+        raise RuntimeError("海报上游响应异常")
+    return content_type, body
+
+
+def cached_poster(url):
+    now = time.time()
+    with _poster_cache_lock:
+        cached = _poster_cache.get(url)
+        if cached and now - cached[0] < POSTER_CACHE_TTL:
+            _poster_cache[url] = (now, cached[1], cached[2])
+            return cached[1], cached[2]
+        _poster_cache.pop(url, None)
+    content_type, body = fetch_poster(url)
+    if len(body) <= 300 * 1024:
+        with _poster_cache_lock:
+            _poster_cache[url] = (now, content_type, body)
+            while len(_poster_cache) > POSTER_CACHE_MAX:
+                oldest = min(_poster_cache, key=lambda key: _poster_cache[key][0])
+                _poster_cache.pop(oldest, None)
+    return content_type, body
+
+
+def send_poster(handler, url):
+    try:
+        content_type, body = cached_poster(url)
+    except ValueError as exc:
+        send_json(handler, 400, {"error": str(exc)})
+        return
+    except Exception as exc:
+        handler.log_error("poster proxy: %s", type(exc).__name__)
+        send_json(handler, 502, {"error": "海报暂时不可用"})
+        return
+    handler.send_response(200)
+    handler.send_header("Content-Type", content_type)
+    handler.send_header("Content-Length", str(len(body)))
+    handler.send_header("Cache-Control", "public, max-age=86400")
+    handler.send_header("X-Content-Type-Options", "nosniff")
+    handler.end_headers()
+    if handler.command != "HEAD":
+        handler.wfile.write(body)
 
 
 def read_json(handler):
@@ -278,6 +337,10 @@ def handle_rank(handler):
     path = parsed.path.rstrip("/") or "/"
     query = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
     method = handler.command
+    if path == "/rank/poster" and method in ("GET", "HEAD"):
+        send_poster(handler, query.get("url", [""])[0])
+        return True
+
     store = get_store()
 
     if path in ("/rank/cms", "/rank/health") and method in ("GET", "HEAD"):
@@ -445,6 +508,7 @@ def handle_rank(handler):
             for category, record in (state.get("categories") or {}).items():
                 if category in health["categories"]:
                     health["categories"][category]["last_error"] = record.get("last_error", "")
+                    health["categories"][category]["last_warning"] = record.get("last_warning", "")
                     health["categories"][category]["fetched_at"] = record.get("fetched_at")
             health["refreshing"] = _refresh_running()
             send_json(handler, 200, health, admin=True)

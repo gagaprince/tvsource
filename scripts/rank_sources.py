@@ -24,6 +24,23 @@ RANK_360 = {
     "rank_anime": (5, "360_anime"),
 }
 
+RANK_DOUBAN = {
+    "rank_movie": "movie_hot",
+    "rank_tv": "tv_hot",
+    "rank_variety": "show_hot",
+    "rank_anime": "tv_animation",
+}
+
+DOUBAN_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+        "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 "
+        "Mobile/15E148 Safari/604.1"
+    ),
+    "Referer": "https://m.douban.com/",
+    "Accept": "application/json,text/plain,*/*",
+}
+
 
 def _heat_text(pv):
     text = re.sub(r"[^\d]", "", str(pv or ""))
@@ -74,6 +91,174 @@ def normalize_360_item(raw, rank):
         "source_ref": source_id,
         "source_updated_at": rank_store.now_iso(),
     }
+
+
+def normalize_year(value):
+    match = re.search(r"(?:19|20)\d{2}", str(value or ""))
+    return match.group(0) if match else ""
+
+
+def normalize_douban_item(raw, rank):
+    title = rank_store.clean_text(raw.get("title"), 120)
+    if not title:
+        return None
+    rating = raw.get("rating")
+    if isinstance(rating, dict):
+        rating = rating.get("value")
+    try:
+        rating_value = float(rating or 0)
+    except (TypeError, ValueError):
+        rating_value = 0
+    card = rank_store.clean_text(raw.get("card_subtitle"), 500)
+    card_parts = [part.strip() for part in card.split("/")]
+    genres = ""
+    if len(card_parts) >= 3 and normalize_year(card_parts[0]):
+        genres = card_parts[2]
+    remarks = []
+    if rating_value > 0:
+        remarks.append("{:.1f}分".format(rating_value))
+    episodes = rank_store.clean_text(raw.get("episodes_info"), 40)
+    if episodes:
+        remarks.append(episodes)
+    if genres:
+        remarks.append(genres)
+    pic = raw.get("pic") or raw.get("cover")
+    if isinstance(pic, dict):
+        pic = pic.get("large") or pic.get("normal") or pic.get("url")
+    source_id = str(raw.get("id") or title)
+    return {
+        "id": "douban_{}".format(source_id),
+        "title": title,
+        "year": normalize_year(raw.get("year") or (card_parts[0] if card_parts else "")),
+        "poster": normalize_cover(pic),
+        "remarks": " · ".join(remarks)[:100],
+        "description": rank_store.clean_text(raw.get("comment") or card, 2000),
+        "rank": rank,
+        "heat": "",
+        "country": card_parts[1] if len(card_parts) > 1 else "",
+        "source": "douban",
+        "source_ref": source_id,
+        "source_updated_at": rank_store.now_iso(),
+    }
+
+
+def fetch_douban(category, timeout=12):
+    collection = RANK_DOUBAN[category]
+    url = (
+        "https://m.douban.com/rexxar/api/v2/subject_collection/"
+        "{}/items?start=0&count=50".format(collection)
+    )
+    status, body, _ = common.http_get(url, timeout=timeout, headers=DOUBAN_HEADERS)
+    if status != 200:
+        raise RuntimeError("豆瓣榜单 HTTP {}".format(status))
+    payload = common.parse_lenient_json(body.decode("utf-8", "replace"))
+    raw_items = payload.get("subject_collection_items") if isinstance(payload, dict) else None
+    if not isinstance(raw_items, list) or len(raw_items) < 10:
+        raise RuntimeError("豆瓣榜单条目异常或为空")
+    normalized = []
+    seen = set()
+    for raw in raw_items:
+        item = normalize_douban_item(raw, len(normalized) + 1)
+        if not item:
+            continue
+        key = (rank_store.title_key(item["title"]), item["year"])
+        if key in seen:
+            continue
+        seen.add(key)
+        normalized.append(item)
+    if len(normalized) < 10:
+        raise RuntimeError("豆瓣榜单有效条目不足")
+    current_year = int(rank_store.now_iso()[:4])
+    recent = [
+        item for item in normalized
+        if item["year"] and int(item["year"]) >= current_year - 1
+    ]
+    if len(recent) >= 10:
+        normalized = recent
+    for index, item in enumerate(normalized, start=1):
+        item["rank"] = index
+    return {"source": "douban_" + collection, "items": normalized}
+
+
+def merge_douban_total(streams, limit=60):
+    pattern = ["rank_movie", "rank_tv", "rank_movie", "rank_tv", "rank_variety", "rank_movie", "rank_tv", "rank_anime"]
+    positions = {category: 0 for category in RANK_DOUBAN}
+    merged = []
+    seen = set()
+    while len(merged) < limit:
+        added = False
+        for category in pattern:
+            items = streams.get(category) or []
+            position = positions[category]
+            if position >= len(items):
+                continue
+            raw_item = items[position]
+            positions[category] = position + 1
+            added = True
+            title_key = rank_store.title_key(raw_item["title"])
+            if not title_key or title_key in seen:
+                continue
+            seen.add(title_key)
+            item = dict(raw_item)
+            item["rank"] = len(merged) + 1
+            merged.append(item)
+            if len(merged) >= limit:
+                break
+        if not added:
+            break
+    if len(merged) < 10:
+        raise RuntimeError("豆瓣综合榜有效条目不足")
+    return merged
+
+
+def fetch_douban_total(timeout=12):
+    streams = {}
+    errors = []
+
+    def fetch(category):
+        return category, fetch_douban(category, timeout=timeout)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        futures = [pool.submit(fetch, category) for category in RANK_DOUBAN]
+        for future in concurrent.futures.as_completed(futures):
+            try:
+                category, result = future.result()
+                streams[category] = result["items"]
+            except Exception as exc:
+                errors.append("{}: {}".format(type(exc).__name__, exc))
+    if not any(streams.get(category) for category in ("rank_movie", "rank_tv")):
+        raise RuntimeError("豆瓣综合榜缺少电影和剧集来源：" + ";".join(errors[:2]))
+    items = merge_douban_total(streams)
+    warnings = "；".join(errors[:3])
+    return {"source": "douban_mix", "items": items, "warning": warnings}
+
+
+def fetch_rank(category, timeout=12):
+    if category == "rank_short":
+        return fetch_short_from_cms()
+    if category == "rank_cn_anime":
+        return fetch_cn_anime()
+    if category == "rank_total":
+        try:
+            return fetch_douban_total(timeout=timeout)
+        except Exception as douban_exc:
+            try:
+                result = fetch_360(category, timeout=timeout)
+            except Exception as fallback_exc:
+                raise RuntimeError("豆瓣：{}；360：{}".format(douban_exc, fallback_exc))
+            result["warning"] = "豆瓣综合榜失败：{}".format(douban_exc)
+            return result
+    if category in RANK_DOUBAN:
+        try:
+            return fetch_douban(category, timeout=timeout)
+        except Exception as douban_exc:
+            try:
+                result = fetch_360(category, timeout=timeout)
+            except Exception as fallback_exc:
+                raise RuntimeError("豆瓣：{}；360：{}".format(douban_exc, fallback_exc))
+            result["warning"] = "豆瓣榜单失败：{}".format(douban_exc)
+            return result
+    return fetch_360(category, timeout=timeout)
 
 
 def fetch_360(category, timeout=12):
@@ -143,13 +328,13 @@ def load_selected_records(candidates_path=DEFAULT_CANDIDATES, status_path=DEFAUL
     return build_config.select_sites(candidates, statuses)
 
 
-def _short_category(record):
+def _category_with_keywords(record, keywords):
     _, state = record
     audit = state.get("category_audit") or {}
     candidates = []
     for category in audit.get("categories") or []:
         name = str(category.get("name") or "")
-        if not category.get("eligible") or "短剧" not in name:
+        if not category.get("eligible") or not any(word in name for word in keywords):
             continue
         if any(word in name for word in ("擦边", "福利", "成人")):
             continue
@@ -159,6 +344,14 @@ def _short_category(record):
     if not candidates:
         return None
     return max(candidates, key=lambda item: int(item.get("total") or item.get("page_count") or 0))
+
+
+def _short_category(record):
+    return _category_with_keywords(record, ("短剧",))
+
+
+def _cn_anime_category(record):
+    return _category_with_keywords(record, ("国漫", "国产动漫", "国产动画"))
 
 
 def normalize_cms_item(raw, site_key, site_name, source="cms_fallback"):
@@ -171,7 +364,7 @@ def normalize_cms_item(raw, site_key, site_name, source="cms_fallback"):
     return {
         "id": "cms_{}_{}".format(site_key, raw.get("vod_id") or title),
         "title": title,
-        "year": rank_store.clean_text(raw.get("vod_year") or raw.get("year"), 16),
+        "year": normalize_year(raw.get("vod_year") or raw.get("year")),
         "poster": normalize_cover(raw.get("vod_pic") or raw.get("pic")),
         "remarks": remarks,
         "description": rank_store.clean_text(
@@ -187,11 +380,17 @@ def normalize_cms_item(raw, site_key, site_name, source="cms_fallback"):
     }
 
 
-def fetch_short_from_cms(records=None, max_sites=6):
+def fetch_cms_collection(kind="short", records=None, max_sites=6):
+    if kind == "cn_anime":
+        category_selector = _cn_anime_category
+        label = "国漫"
+    else:
+        category_selector = _short_category
+        label = "短剧"
     records = records if records is not None else load_selected_records()
     jobs = []
     for item, state in records:
-        category = _short_category((item, state))
+        category = category_selector((item, state))
         if category:
             jobs.append((item, category))
     jobs.sort(
@@ -200,7 +399,7 @@ def fetch_short_from_cms(records=None, max_sites=6):
     )
     jobs = jobs[:max_sites]
     if not jobs:
-        raise RuntimeError("入选 CMS 没有可用的短剧分类")
+        raise RuntimeError("入选 CMS 没有可用的{}分类".format(label))
 
     def fetch(job):
         item, category = job
@@ -228,9 +427,16 @@ def fetch_short_from_cms(records=None, max_sites=6):
             except Exception as exc:
                 errors.append(type(exc).__name__)
     if not streams:
-        raise RuntimeError("所有 CMS 短剧来源均失败：" + ",".join(errors[:4]))
+        raise RuntimeError("所有 CMS {}来源均失败：".format(label) + ",".join(errors[:4]))
+    current_year = int(rank_store.now_iso()[:4])
     for _, _, items in streams:
-        items.sort(key=lambda video: int(re.sub(r"\D", "", video.get("heat") or "0") or 0), reverse=True)
+        items.sort(
+            key=lambda video: (
+                1 if video.get("year") and int(video["year"]) >= current_year - 1 else 0,
+                int(re.sub(r"\D", "", video.get("heat") or "0") or 0),
+            ),
+            reverse=True,
+        )
     merged = []
     seen = set()
     index = 0
@@ -253,9 +459,73 @@ def fetch_short_from_cms(records=None, max_sites=6):
                 break
         if not added or all(index >= len(items) for _, _, items in streams):
             break
+    merged.sort(
+        key=lambda video: 0 if video.get("year") and int(video["year"]) >= current_year - 1 else 1
+    )
+    for index, video in enumerate(merged, start=1):
+        video["rank"] = index
     if len(merged) < 5:
-        raise RuntimeError("CMS 短剧有效结果不足")
-    return {"source": "cms_fallback", "items": merged, "errors": errors}
+        raise RuntimeError("CMS {}有效结果不足".format(label))
+    return {"source": "cms_" + kind, "items": merged, "errors": errors}
+
+
+def fetch_short_from_cms(records=None, max_sites=6):
+    result = fetch_cms_collection("short", records, max_sites)
+    result["source"] = "cms_fallback"
+    return result
+
+
+def fetch_cn_anime_from_cms(records=None, max_sites=6):
+    return fetch_cms_collection("cn_anime", records, max_sites)
+
+
+def is_chinese_anime(item):
+    country = str(item.get("country") or "")
+    return any(word in country for word in ("中国大陆", "中国香港", "中国台湾", "中国"))
+
+
+def fetch_cn_anime(timeout=12):
+    douban_items = []
+    errors = []
+    try:
+        result = fetch_douban("rank_anime", timeout=timeout)
+        douban_items = [item for item in result["items"] if is_chinese_anime(item)]
+    except Exception as exc:
+        errors.append("豆瓣：{}".format(exc))
+    cms_items = []
+    cms_source = ""
+    try:
+        result = fetch_cn_anime_from_cms()
+        cms_items = result["items"]
+        cms_source = result["source"]
+    except Exception as exc:
+        errors.append("CMS：{}".format(exc))
+    if not douban_items and not cms_items:
+        raise RuntimeError("；".join(errors) or "国漫来源为空")
+    merged = []
+    seen = set()
+    for item in douban_items + cms_items:
+        title_key = rank_store.title_key(item["title"])
+        if not title_key or title_key in seen:
+            continue
+        seen.add(title_key)
+        video = dict(item)
+        video["rank"] = len(merged) + 1
+        merged.append(video)
+        if len(merged) >= 50:
+            break
+    if len(merged) < 5:
+        raise RuntimeError("国漫有效结果不足：" + "；".join(errors))
+    sources = []
+    if douban_items:
+        sources.append("douban_cn_animation")
+    if cms_items:
+        sources.append(cms_source or "cms_cn_anime")
+    return {
+        "source": "+".join(sources),
+        "items": merged,
+        "warning": "；".join(errors[:2]),
+    }
 
 
 def search_cms(keyword, site_keys=None, limit_per_site=8):

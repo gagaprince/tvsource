@@ -23,9 +23,7 @@ def run(categories=None, store=None):
     started = time.time()
 
     def fetch(category):
-        if category in rank_sources.RANK_360:
-            return category, rank_sources.fetch_360(category)
-        return category, rank_sources.fetch_short_from_cms()
+        return category, rank_sources.fetch_rank(category)
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(6, len(selected))) as pool:
         futures = {pool.submit(fetch, category): category for category in selected}
@@ -35,6 +33,8 @@ def run(categories=None, store=None):
                 category, result = future.result()
                 results[category] = result
                 print("{}：{} 条（{}）".format(category, len(result["items"]), result["source"]))
+                if result.get("warning"):
+                    print("{}：已使用备用来源（{}）".format(category, result["warning"]), file=sys.stderr)
             except Exception as exc:
                 results[category] = {"items": [], "error": "{}: {}".format(type(exc).__name__, exc)[:500]}
                 print("{}：失败，保留旧数据（{}）".format(category, exc), file=sys.stderr)
