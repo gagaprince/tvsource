@@ -1,0 +1,180 @@
+{
+  "version": 1,
+  "default_decision": "deny",
+  "note": "local_preview is not production approval. reviewed requires actual category, detail, recommendation, search and playback review.",
+  "sites": {
+    "a18_91md_me": {
+      "access_mode": "browse_locked",
+      "review_status": "local_preview",
+      "reviewed_at": null,
+      "categories": {
+        "1": "麻豆视频",
+        "2": "91制片厂",
+        "3": "天美传媒",
+        "4": "蜜桃传媒",
+        "5": "皇家华人",
+        "6": "星空传媒",
+        "7": "精东影业",
+        "10": "乌鸦传媒"
+      }
+    },
+    "a18_lbapi9_com": {
+      "access_mode": "browse_locked",
+      "review_status": "local_preview",
+      "reviewed_at": null,
+      "categories": {
+        "1": "亚洲情色",
+        "4": "无码专区",
+        "5": "欧美性爱",
+        "6": "熟女人妻",
+        "8": "巨乳美乳",
+        "10": "制服诱惑",
+        "11": "女同性恋",
+        "13": "视频伦理"
+      }
+    },
+    "a18_lebozy5_com": {
+      "access_mode": "browse_locked",
+      "review_status": "local_preview",
+      "reviewed_at": null,
+      "categories": {
+        "1": "亚洲情色",
+        "4": "无码专区",
+        "5": "欧美性爱",
+        "6": "熟女人妻",
+        "8": "巨乳美乳",
+        "10": "制服诱惑",
+        "11": "女同性恋",
+        "13": "视频伦理"
+      }
+    },
+    "a18_madouse_la": {
+      "access_mode": "browse_locked",
+      "review_status": "local_preview",
+      "reviewed_at": null,
+      "categories": {
+        "1": "麻豆视频",
+        "2": "中文字幕"
+      }
+    },
+    "a18_155api_com": {
+      "access_mode": "browse_locked",
+      "review_status": "local_preview",
+      "reviewed_at": null,
+      "categories": {
+        "1": "无码专区",
+        "2": "麻豆传媒",
+        "3": "制服诱惑",
+        "4": "三级伦理",
+        "6": "中文字幕",
+        "8": "欧美系列",
+        "11": "熟女人妻",
+        "37": "欧美无码"
+      }
+    },
+    "a18_aosikazy_com": {
+      "access_mode": "browse_locked",
+      "review_status": "local_preview",
+      "reviewed_at": null,
+      "categories": {
+        "21": "中文字幕",
+        "22": "国产传媒",
+        "23": "日本有码",
+        "24": "日本无码",
+        "25": "欧美无码",
+        "27": "制服诱惑",
+        "32": "女优明星",
+        "37": "伦理三级"
+      }
+    },
+    "a18_apilj_com": {
+      "access_mode": "browse_locked",
+      "review_status": "local_preview",
+      "reviewed_at": null,
+      "categories": {
+        "2": "欧美极品",
+        "3": "日韩无码",
+        "4": "AV明星",
+        "20": "中文字幕",
+        "23": "人妖视频",
+        "31": "HEYZO",
+        "32": "独家DMM",
+        "33": "HEY诱惑"
+      }
+    },
+    "a18_apiyutu_com": {
+      "access_mode": "browse_locked",
+      "review_status": "local_preview",
+      "reviewed_at": null,
+      "categories": {
+        "22": "主播秀色",
+        "23": "日本有码",
+        "24": "日本无码",
+        "25": "中文字幕",
+        "27": "性感人妻",
+        "29": "欧美情色",
+        "31": "三级伦理",
+        "57": "麻豆传媒"
+      }
+    },
+    "a18_jkunzy_com": {
+      "access_mode": "browse_locked",
+      "review_status": "local_preview",
+      "reviewed_at": null,
+      "categories": {
+        "27": "黑丝诱惑",
+        "28": "SWAG",
+        "31": "网红主播",
+        "33": "三级伦理",
+        "35": "国产传媒"
+      }
+    },
+    "a18_naixxzy_com": {
+      "access_mode": "browse_locked",
+      "review_status": "local_preview",
+      "reviewed_at": null,
+      "categories": {
+        "21": "主播诱惑",
+        "26": "传媒剧情",
+        "27": "日韩主播",
+        "28": "日韩无码",
+        "29": "中文字幕",
+        "30": "AV解说",
+        "33": "女优明星",
+        "34": "欧美激情"
+      }
+    },
+    "a18_senlinzy2_com": {
+      "access_mode": "browse_locked",
+      "review_status": "local_preview",
+      "reviewed_at": null,
+      "categories": {
+        "23": "主播直播",
+        "24": "亚洲无码",
+        "25": "亚洲有码",
+        "28": "人妻熟女",
+        "30": "欧美精品",
+        "32": "伦理三级",
+        "35": "制服丝袜",
+        "37": "日本精品",
+        "51": "女优系列",
+        "59": "传媒出品"
+      }
+    },
+    "a18_shayuapi_com": {
+      "access_mode": "browse_locked",
+      "review_status": "local_preview",
+      "reviewed_at": null,
+      "categories": {
+        "1": "国产情色",
+        "2": "日本无码",
+        "3": "AV明星",
+        "20": "中文字幕",
+        "21": "网红主播",
+        "23": "欧美情色",
+        "25": "长腿丝袜",
+        "26": "邻家人妻"
+      }
+    }
+  }
+}

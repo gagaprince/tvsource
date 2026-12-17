@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "sites": [
+    {
+      "key": "a18_51hub",
+      "name": "51短剧",
+      "type": 3,
+      "api": "csp_TvSource51Hub",
+      "jar_path": "jar/tvsource-51hub-v3.jar",
+      "site": "https://51djweb.com",
+      "enabled": true,
+      "searchable": 1,
+      "timeout": 30,
+      "aliyun_access": "reachable",
+      "review_status": "local_preview",
+      "reviewed_at": null,
+      "categories": [
+        "AI成人短剧",
+        "51原创",
+        "AI成人漫剧",
+        "AI魔改"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+sources/vod_status.json
+sources/.tmp-*.part
+output/.tmp-*.part
+output/config*.local.json
+output/config*.emulator.json
+output/config.json

@@ -1,0 +1,131 @@
+[
+  {
+    "key": "a18_91md_me",
+    "name": "91MD",
+    "brand": "91md",
+    "type": 1,
+    "api": "https://91md.me/api.php/provide/vod/",
+    "aliyun_access": "unreachable",
+    "aliyun_checked_at": "2026-12-17",
+    "enabled": true
+  },
+  {
+    "key": "a18_lbapi9_com",
+    "name": "LB 资源",
+    "brand": "lb",
+    "type": 1,
+    "api": "https://lbapi9.com/api.php/provide/vod/",
+    "aliyun_access": "unreachable",
+    "aliyun_checked_at": "2026-12-17",
+    "enabled": true
+  },
+  {
+    "key": "a18_lebozy5_com",
+    "name": "LB 备用",
+    "brand": "lb",
+    "type": 1,
+    "api": "https://lebozy5.com/api.php/provide/vod/",
+    "aliyun_access": "reachable",
+    "aliyun_checked_at": "2026-12-17",
+    "enabled": true
+  },
+  {
+    "key": "a18_madouse_la",
+    "name": "麻豆 LA",
+    "brand": "madouse",
+    "type": 1,
+    "api": "https://madouse.la/api.php/provide/vod/",
+    "aliyun_access": "unreachable",
+    "aliyun_checked_at": "2026-12-17",
+    "enabled": true
+  },
+  {
+    "key": "a18_155api_com",
+    "name": "155 资源",
+    "brand": "155",
+    "type": 0,
+    "api": "https://155api.com/api.php/provide/vod/at/xml",
+    "aliyun_access": "reachable",
+    "aliyun_checked_at": "2026-12-17",
+    "enabled": true
+  },
+  {
+    "key": "a18_aosikazy_com",
+    "name": "奥斯卡",
+    "brand": "aosika",
+    "type": 1,
+    "api": "https://aosikazy.com/api.php/provide/vod/",
+    "aliyun_access": "reachable",
+    "aliyun_checked_at": "2026-12-17",
+    "enabled": true
+  },
+  {
+    "key": "a18_apilj_com",
+    "name": "APILJ",
+    "brand": "apilj",
+    "type": 1,
+    "api": "https://apilj.com/api.php/provide/vod/at/json/",
+    "aliyun_access": "unreachable",
+    "aliyun_checked_at": "2026-12-17",
+    "enabled": true
+  },
+  {
+    "key": "a18_apiyutu_com",
+    "name": "玉兔",
+    "brand": "apiyutu",
+    "type": 1,
+    "api": "https://apiyutu.com/api.php/provide/vod/",
+    "aliyun_access": "reachable",
+    "aliyun_checked_at": "2026-12-17",
+    "enabled": true
+  },
+  {
+    "key": "a18_jkunzy_com",
+    "name": "JKUN",
+    "brand": "jkun",
+    "type": 1,
+    "api": "https://jkunzy.com/api.php/provide/vod/",
+    "aliyun_access": "reachable",
+    "aliyun_checked_at": "2026-12-17",
+    "enabled": true
+  },
+  {
+    "key": "a18_naixxzy_com",
+    "name": "奶茶",
+    "brand": "naix",
+    "type": 1,
+    "api": "https://naixxzy.com/api.php/provide/vod/",
+    "aliyun_access": "unreachable",
+    "aliyun_checked_at": "2026-12-17",
+    "enabled": true
+  },
+  {
+    "key": "a18_senlinzy2_com",
+    "name": "森林",
+    "brand": "senlin",
+    "type": 1,
+    "api": "https://senlinzy2.com/api.php/provide/vod/",
+    "aliyun_access": "unreachable",
+    "aliyun_checked_at": "2026-12-17",
+    "enabled": true
+  },
+  {
+    "key": "a18_shayuapi_com",
+    "name": "鲨鱼",
+    "brand": "shayu",
+    "type": 1,
+    "api": "https://shayuapi.com/api.php/provide/vod/",
+    "aliyun_access": "unreachable",
+    "aliyun_checked_at": "2026-12-17",
+    "enabled": true
+  },
+  {
+    "key": "a18_ckzy_me",
+    "name": "CK",
+    "brand": "ck",
+    "type": 1,
+    "api": "https://ckzy.me/api.php/provide/vod/",
+    "aliyun_access": "unknown",
+    "enabled": false
+  }
+]
