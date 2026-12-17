@@ -28,6 +28,10 @@ SERVICE_PATH = Path("/etc/systemd/system/tvsource-adult.service")
 ROLLBACK_DIR = Path("/root/tvsource-rollback")
 INCLUDE_LINE = "    include /etc/nginx/tvsource-adult/locations.conf;\n"
 MARKER = "    location / {\n        return 404;\n    }\n"
+CUSTOM_RELAYS = {
+    "a18_51hub": ("csp_TvSource51Hub", "hub51", "ai-duanju"),
+    "a18_huangtao": ("csp_TvSourceHuangTao", "huangtao", "ai-duanju"),
+}
 
 
 def run(command):
@@ -92,27 +96,32 @@ def custom_jar_names(document, source_path):
         if document.get("spider"):
             raise RuntimeError("pure CMS cloud config must not set global spider")
         return []
-    if len(custom) != 1:
-        raise RuntimeError("cloud deployment currently requires exactly one custom site")
-    site = custom[0]
-    jar = site.get("jar", "")
-    match = re.fullmatch(
-        r"tvsource-51hub-v[0-9]+\.jar", os.path.basename(urllib.parse.urlsplit(jar).path)
-    )
-    if (
-        site.get("api") != "csp_TvSource51Hub"
-        or not match
-        or jar != origin + "/jar/" + match.group(0)
-        or document.get("spider") != jar
-    ):
-        raise RuntimeError("custom Jar URL or preload spider does not match cloud entry")
-    try:
-        ext = json.loads(site.get("ext", ""))
-    except ValueError as exc:
-        raise RuntimeError("custom site ext is invalid") from exc
-    if ext.get("base") != origin + "/hub51" or ext.get("imageProxy") is not True:
-        raise RuntimeError("custom Hub51 base or image proxy does not match cloud entry")
-    return [match.group(0)]
+    names = set()
+    for site in custom:
+        key = site.get("key", "")
+        if key not in CUSTOM_RELAYS:
+            raise RuntimeError("custom site is not allowed in cloud deployment: %s" % key)
+        api, relay, _ = CUSTOM_RELAYS[key]
+        jar = site.get("jar", "")
+        match = re.fullmatch(
+            r"tvsource-(?:51hub|custom)-v[0-9]+\.jar",
+            os.path.basename(urllib.parse.urlsplit(jar).path),
+        )
+        if (
+            site.get("api") != api
+            or not match
+            or jar != origin + "/jar/" + match.group(0)
+            or document.get("spider") != jar
+        ):
+            raise RuntimeError("custom Jar URL or preload spider does not match cloud entry")
+        try:
+            ext = json.loads(site.get("ext", ""))
+        except ValueError as exc:
+            raise RuntimeError("custom site ext is invalid") from exc
+        if ext.get("base") != origin + "/" + relay or ext.get("imageProxy") is not True:
+            raise RuntimeError("custom relay base or image proxy does not match cloud entry")
+        names.add(match.group(0))
+    return sorted(names)
 
 
 def install_application(args):
@@ -124,7 +133,7 @@ def install_application(args):
     os.chmod(APP_DIR, 0o755)
     for source in (code / "scripts").glob("*.py"):
         install_file(source, APP_DIR / "scripts" / source.name, 0o644)
-    for name in ("vod_candidates.json", "category_policy.json"):
+    for name in ("vod_candidates.json", "category_policy.json", "custom_sites.json"):
         source = code / "sources" / name
         if not source.is_file():
             raise RuntimeError("required policy file is missing")
@@ -173,23 +182,28 @@ def install_jars(directory, names):
     return result
 
 
-def verify_hub51(source_path):
-    status, body = request(source_path + "/hub51/ai-duanju/", timeout=45)
+def verify_custom_site(source_path, key, image_hosts):
+    _, relay, category = CUSTOM_RELAYS[key]
+    status, body = request(source_path + "/%s/%s/" % (relay, category), timeout=45)
     if status != 200 or len(body) < 1000:
-        raise RuntimeError("public Hub51 category route validation failed")
+        raise RuntimeError("public %s category route validation failed" % key)
     text = html.unescape(body.decode("utf-8", "replace"))
-    match = re.search(r"https://pic\.tukqxb\.cn/[^\"'<>\s]+", text)
+    match = None
+    for image_host in image_hosts:
+        match = re.search(r"https://%s/[^\"'<>\s]+" % re.escape(image_host), text)
+        if match:
+            break
     if not match:
-        raise RuntimeError("could not find a cover for image validation")
+        raise RuntimeError("could not find a %s cover for image validation" % key)
     query = urllib.parse.urlencode({"url": match.group(0)})
-    status, image = request(source_path + "/hub51/image?" + query, timeout=30)
+    status, image = request(source_path + "/%s/image?" % relay + query, timeout=30)
     if status != 200 or not (
         image.startswith(b"\xff\xd8\xff")
         or image.startswith(b"\x89PNG\r\n\x1a\n")
         or image.startswith((b"GIF87a", b"GIF89a"))
         or (len(image) >= 12 and image[:4] == b"RIFF" and image[8:12] == b"WEBP")
     ):
-        raise RuntimeError("public Hub51 cover decryption validation failed")
+        raise RuntimeError("public %s cover decryption validation failed" % key)
 
 
 def main():
@@ -284,8 +298,18 @@ def main():
             jar_status, jar_body = request(new_path + "/jar/" + name)
             if jar_status != 200 or hashlib.sha256(jar_body).digest() != digest:
                 raise RuntimeError("public Jar validation failed")
-        if jar_names:
-            verify_hub51(new_path)
+        custom_keys = [
+            site.get("key") for site in sites if site.get("type") == 3
+        ]
+        custom_document = json.loads(
+            (APP_DIR / "sources" / "custom_sites.json").read_text(encoding="utf-8")
+        )
+        custom_image_hosts = {
+            item.get("key"): item.get("image_hosts") or []
+            for item in custom_document.get("sites") or []
+        }
+        for key in custom_keys:
+            verify_custom_site(new_path, key, custom_image_hosts.get(key) or [])
 
         app_status, app_body = request(new_path + "/tv")
         if app_status != 200 or b'"sites"' not in app_body:
@@ -314,9 +338,10 @@ def main():
             pass
         raise SystemExit("cloud deployment rolled back: %s" % exc)
 
+    verified = ",".join(sorted(custom_keys)) if custom_keys else "not-present"
     print(
-        "CLOUD_DEPLOY_OK sites=%s old_config_unchanged=yes new_entry_verified=yes hub51_verified=%s"
-        % (expected_count, "yes" if jar_names else "not-present")
+        "CLOUD_DEPLOY_OK sites=%s old_config_unchanged=yes new_entry_verified=yes custom_verified=%s"
+        % (expected_count, verified)
     )
     print("nginx_backup=%s" % backup_dir)
 

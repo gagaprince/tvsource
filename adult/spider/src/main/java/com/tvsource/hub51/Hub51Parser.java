@@ -13,7 +13,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class Hub51Parser {
-    private static final Pattern TRACK_ID = Pattern.compile("data-track-id=\"(\\d+)\"");
+    private static final Pattern TRACK_ID = Pattern.compile("data-track(?:-item)?-id=\"(\\d+)\"");
+    private static final Pattern ITEM_TITLE = Pattern.compile(
+            "\\bdata-track-item-name\\s*=\\s*[\"']([^\"']*)[\"']", Pattern.CASE_INSENSITIVE
+    );
     private static final Pattern TAG_ATTR = Pattern.compile(
             "([a-zA-Z_:][-\\w:.]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')"
     );
@@ -24,7 +27,7 @@ public final class Hub51Parser {
             "\\bsrc\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE
     );
     private static final Pattern REMARKS = Pattern.compile(
-            "(更新至\\s*\\d+\\s*集|全\\s*\\d+\\s*集|完结)"
+            "(更新至\\s*\\d+\\s*集|更新中\\s*[·•]?\\s*\\d+\\s*集|全\\s*\\d+\\s*集|完结)"
     );
     private static final Pattern TOTAL = Pattern.compile("data-panel-total=\"(\\d+)\"");
     private static final Pattern SEARCH_PAGES = Pattern.compile("data-pages=\"(\\d+)\"");
@@ -79,6 +82,8 @@ public final class Hub51Parser {
         List<CardRef> refs = new ArrayList<>();
         while (matcher.find()) {
             int start = html.lastIndexOf("<div", matcher.start());
+            int articleStart = html.lastIndexOf("<article", matcher.start());
+            start = Math.max(start, articleStart);
             if (start < 0) start = matcher.start();
             refs.add(new CardRef(start, matcher.group(1)));
         }
@@ -100,6 +105,11 @@ public final class Hub51Parser {
                 Matcher titleMatcher = Pattern.compile(
                         "hg-drama-card__title[\\s\\S]*?<a\\b[^>]*>([\\s\\S]*?)</a>"
                 ).matcher(block);
+                if (titleMatcher.find()) title = cleanText(titleMatcher.group(1));
+            }
+            if (title.isEmpty()) title = firstGroup(ITEM_TITLE, block);
+            if (title.isEmpty()) {
+                Matcher titleMatcher = Pattern.compile("<h3\\b[^>]*>([\\s\\S]*?)</h3>").matcher(block);
                 if (titleMatcher.find()) title = cleanText(titleMatcher.group(1));
             }
             if (title.isEmpty()) title = "短剧 " + ref.id;
@@ -125,9 +135,59 @@ public final class Hub51Parser {
         }
 
         if (result.pageCount <= 0) {
-            result.pageCount = result.rawCount >= pageSize ? page + 1 : Math.max(1, page);
+            Matcher pagesMatcher = SEARCH_PAGES.matcher(html);
+            if (pagesMatcher.find()) {
+                result.pageCount = Math.max(1, Integer.parseInt(pagesMatcher.group(1)));
+            } else {
+                result.pageCount = result.rawCount >= pageSize ? page + 1 : Math.max(1, page);
+            }
         }
         return result;
+    }
+
+    public static Detail parseHuangTaoDetail(String html, String origin) throws Exception {
+        JSONObject data = initialJson(html, "ninePlayData");
+        String id = data.optString("id", "");
+        if (!id.matches("\\d+")) throw new IllegalArgumentException("详情缺少视频 ID");
+        String title = data.optString("title", "").trim();
+        if (title.isEmpty()) throw new IllegalArgumentException("详情缺少标题");
+        String description = data.optString("description", "");
+        JSONObject tracking = data.optJSONObject("tracking");
+        String tags = tracking == null ? "" : tracking.optString("drama_tag_name", "");
+        String typeName = tracking == null ? "" : tracking.optString("drama_type_name", "");
+        if (!isAllowed(title + " " + description + " " + tags)) {
+            throw new IllegalArgumentException("该内容未通过当前分类过滤");
+        }
+
+        Video video = new Video(
+                id,
+                title,
+                absoluteUrl(data.optString("poster", ""), origin),
+                data.optString("epCount", ""),
+                tags,
+                description
+        );
+        JSONArray episodesData = data.optJSONArray("eps");
+        if (episodesData != null && episodesData.length() > 0) {
+            JSONObject firstEpisode = episodesData.optJSONObject(0);
+            if (firstEpisode != null) video.year = firstMatch(YEAR, firstEpisode.optString("meta", ""));
+        }
+
+        TreeSet<Integer> episodes = new TreeSet<>();
+        if (episodesData != null) {
+            for (int index = 0; index < episodesData.length(); index++) {
+                JSONObject episode = episodesData.optJSONObject(index);
+                int number = episode == null ? 0 : episode.optInt("n", 0);
+                if (number > 0 && number <= 500) episodes.add(number);
+            }
+        }
+        int totalEpisodes = data.optInt("epTotal", 0);
+        if (episodes.isEmpty() && totalEpisodes > 0) {
+            int limit = Math.min(totalEpisodes, 500);
+            for (int episode = 1; episode <= limit; episode++) episodes.add(episode);
+        }
+        if (episodes.isEmpty()) episodes.add(1);
+        return new Detail(video, typeName, episodes);
     }
 
     public static Detail parseDetail(String html, String origin) throws Exception {
@@ -207,6 +267,24 @@ public final class Hub51Parser {
         if (!url.startsWith("https://") && !url.startsWith("http://")) {
             String api = data.optString("video_api", "");
             if (!api.isEmpty()) throw new IllegalArgumentException("该线路使用暂不支持的播放接口");
+            throw new IllegalArgumentException("播放接口未返回视频地址");
+        }
+        return url;
+    }
+
+    public static String parseHuangTaoPlay(String json) throws Exception {
+        JSONObject root = new JSONObject(json);
+        if (root.optInt("status", 0) != 1) {
+            throw new IllegalArgumentException(root.optString("msg", "播放接口返回失败"));
+        }
+        JSONObject data = root.optJSONObject("data");
+        if (data == null) throw new IllegalArgumentException("播放接口缺少数据");
+        String url = data.optString("src", "").trim();
+        if (url.isEmpty()) {
+            JSONObject streams = data.optJSONObject("streams");
+            if (streams != null) url = streams.optString("main", "").trim();
+        }
+        if (!url.startsWith("https://") && !url.startsWith("http://")) {
             throw new IllegalArgumentException("播放接口未返回视频地址");
         }
         return url;

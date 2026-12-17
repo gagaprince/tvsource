@@ -15,7 +15,7 @@ import java.net.URLEncoder;
 import java.util.HashMap;
 import java.util.List;
 
-public final class TvSource51Hub extends Spider {
+public class TvSource51Hub extends Spider {
     private static final String TAG = "TvSource51Hub";
     private static final String DEFAULT_SITE = "https://51djweb.com";
     private static final Category[] CATEGORIES = new Category[] {
@@ -24,11 +24,29 @@ public final class TvSource51Hub extends Spider {
             new Category("ai-manju", "AI成人漫剧"),
             new Category("ai-mogai", "AI魔改"),
     };
+    private static final Category[] HUANGTAO_CATEGORIES = new Category[] {
+            new Category("ai-duanju", "AI短剧"),
+            new Category("ai-manju", "AI漫剧"),
+            new Category("ai-mogai", "AI魔改"),
+            new Category("ai-meinv", "AI美女"),
+    };
 
     private String site = DEFAULT_SITE;
     private String baseUrl = DEFAULT_SITE;
     private boolean imageProxy;
     private Hub51Http http;
+
+    protected String provider() {
+        return "hub51";
+    }
+
+    private boolean isHuangTao() {
+        return "huangtao".equals(provider());
+    }
+
+    private Category[] categories() {
+        return isHuangTao() ? HUANGTAO_CATEGORIES : CATEGORIES;
+    }
 
     @Override
     public void init(Context context, String extend) throws Exception {
@@ -49,7 +67,7 @@ public final class TvSource51Hub extends Spider {
     @Override
     public String homeContent(boolean filter) throws Exception {
         JSONArray classes = new JSONArray();
-        for (Category category : CATEGORIES) {
+        for (Category category : categories()) {
             JSONObject item = new JSONObject();
             item.put("type_id", category.path);
             item.put("type_name", category.name);
@@ -58,7 +76,7 @@ public final class TvSource51Hub extends Spider {
         JSONObject result = new JSONObject();
         result.put("class", classes);
         try {
-            Hub51Parser.CategoryPage page = fetchCategory(CATEGORIES[0].path, 1);
+            Hub51Parser.CategoryPage page = fetchCategory(categories()[0].path, 1);
             result.put("list", videosJson(page.items));
         } catch (Exception error) {
             logFailure("home", error);
@@ -71,7 +89,7 @@ public final class TvSource51Hub extends Spider {
     public String homeVideoContent() throws Exception {
         JSONObject result = new JSONObject();
         try {
-            Hub51Parser.CategoryPage page = fetchCategory(CATEGORIES[0].path, 1);
+            Hub51Parser.CategoryPage page = fetchCategory(categories()[0].path, 1);
             result.put("list", videosJson(page.items));
         } catch (Exception error) {
             logFailure("homeVideo", error);
@@ -113,7 +131,9 @@ public final class TvSource51Hub extends Spider {
             String videoId = requireVideoId(ids.get(0));
             Hub51Http.Response response = http.get(videoUrl(videoId), referer(videoId));
             if (response.status != 200) throw new IllegalArgumentException("详情 HTTP " + response.status);
-            Hub51Parser.Detail detail = Hub51Parser.parseDetail(response.body, site);
+            Hub51Parser.Detail detail = isHuangTao()
+                    ? Hub51Parser.parseHuangTaoDetail(response.body, site)
+                    : Hub51Parser.parseDetail(response.body, site);
 
             JSONObject vod = videoJson(detail.video);
             vod.put("vod_year", detail.video.year);
@@ -123,7 +143,7 @@ public final class TvSource51Hub extends Spider {
             if (detail.episodes.size() > 1) {
                 vod.put("vod_remarks", "更新至" + detail.episodes.last() + "集");
             }
-            vod.put("vod_play_from", "51短剧");
+            vod.put("vod_play_from", isHuangTao() ? "黄桃短剧" : "51短剧");
             StringBuilder playUrl = new StringBuilder();
             for (Integer episode : detail.episodes) {
                 if (playUrl.length() > 0) playUrl.append('#');
@@ -182,11 +202,14 @@ public final class TvSource51Hub extends Spider {
             if (parts.length == 0) throw new IllegalArgumentException("缺少播放 ID");
             String videoId = requireVideoId(parts[0]);
             int episode = parts.length > 1 ? positiveInt(parts[1], 1) : 1;
-            String url = baseUrl + "/api/videos/" + videoId + "/play?ep=" + episode
-                    + "&page_texts=0";
+            String url = isHuangTao()
+                    ? baseUrl + "/api/videos/" + videoId + "/play?ep=" + episode
+                    : baseUrl + "/api/videos/" + videoId + "/play?ep=" + episode + "&page_texts=0";
             Hub51Http.Response response = http.get(url, referer(videoId));
             if (response.status != 200) throw new IllegalArgumentException("播放接口 HTTP " + response.status);
-            String playUrl = Hub51Parser.parsePlay(response.body);
+            String playUrl = isHuangTao()
+                    ? Hub51Parser.parseHuangTaoPlay(response.body)
+                    : Hub51Parser.parsePlay(response.body);
 
             JSONObject headers = new JSONObject();
             headers.put("User-Agent", Hub51Http.USER_AGENT);
@@ -243,8 +266,8 @@ public final class TvSource51Hub extends Spider {
         return item;
     }
 
-    private static Category findCategory(String path) {
-        for (Category category : CATEGORIES) {
+    private Category findCategory(String path) {
+        for (Category category : categories()) {
             if (category.path.equals(path)) return category;
         }
         throw new IllegalArgumentException("未知分类");
@@ -279,9 +302,10 @@ public final class TvSource51Hub extends Spider {
         return result;
     }
 
-    private static String friendly(Exception error) {
+    private String friendly(Exception error) {
         String message = error.getMessage();
-        return message == null || message.isEmpty() ? "51短剧请求失败，请稍后重试" : message;
+        String fallback = isHuangTao() ? "黄桃短剧请求失败，请稍后重试" : "51短剧请求失败，请稍后重试";
+        return message == null || message.isEmpty() ? fallback : message;
     }
 
     private static void logFailure(String operation, Exception error) {

@@ -15,11 +15,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cms
 import common
 import hub51
+import huangtao
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_OUTPUT = os.path.join(ROOT, "output")
 DEFAULT_CANDIDATES = os.path.join(ROOT, "sources", "vod_candidates.json")
 DEFAULT_POLICY = os.path.join(ROOT, "sources", "category_policy.json")
+DEFAULT_CUSTOM_SITES = os.path.join(ROOT, "sources", "custom_sites.json")
 
 
 class RelayRegistry:
@@ -83,6 +85,36 @@ class RelayRegistry:
         if filters:
             pairs.append(("f", filters))
         return cms.join_api(candidate["api"], urllib.parse.urlencode(pairs))
+
+
+class CustomSiteRegistry:
+    MODULES = {"hub51": hub51, "huangtao": huangtao}
+
+    def __init__(self, custom_sites_path):
+        with open(custom_sites_path, encoding="utf-8") as handle:
+            document = json.load(handle)
+        self.sites = {}
+        for item in document.get("sites") or []:
+            prefix = item.get("relay_path")
+            if not item.get("enabled", True) or prefix not in self.MODULES:
+                continue
+            origin = item.get("site", "")
+            parts = urllib.parse.urlsplit(origin)
+            if parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment:
+                raise ValueError("invalid custom upstream for %s" % item.get("key"))
+            image_hosts = item.get("image_hosts")
+            if image_hosts is not None and (
+                not isinstance(image_hosts, list)
+                or not image_hosts
+                or any(not isinstance(host, str) or not host for host in image_hosts)
+            ):
+                raise ValueError("invalid image hosts for %s" % item.get("key"))
+            module = self.MODULES[prefix]
+            self.sites[prefix] = {
+                "origin": origin.rstrip("/"),
+                "image_hosts": set(image_hosts or module.IMAGE_HOSTS),
+                "module": module,
+            }
 
 
 def _xml_value(block, tag):
@@ -153,6 +185,7 @@ def filter_response(candidate, site_policy, body):
 
 class AdultStaticHandler(SimpleHTTPRequestHandler):
     registry = None
+    custom_registry = None
 
     def __init__(self, *args, **kwargs):
         directory = kwargs.pop("directory", DEFAULT_OUTPUT)
@@ -215,26 +248,40 @@ class AdultStaticHandler(SimpleHTTPRequestHandler):
         if path.startswith("/cms/"):
             self.handle_relay(path)
             return
-        if path == "/hub51" or path.startswith("/hub51/"):
-            self.handle_hub51(path, parsed.query)
+        prefix = path[1:].split("/", 1)[0] if path.startswith("/") else ""
+        if prefix in self.custom_registry.sites:
+            self.handle_custom(prefix, path, parsed.query)
             return
         super().do_GET()
 
-    def handle_hub51(self, path, query):
+    def handle_custom(self, prefix, path, query):
+        settings = self.custom_registry.sites[prefix]
+        module = settings["module"]
+        origin = settings["origin"]
+        image_path = "/" + prefix + "/image"
         try:
-            if path == "/hub51/image":
-                upstream, referer, _ = hub51.build_image_upstream(query)
+            if path == image_path:
+                upstream, referer, _ = hub51.build_image_upstream(
+                    query, upstream=origin, image_hosts=settings["image_hosts"]
+                )
             else:
-                upstream, referer, content_type = hub51.build_upstream(path, query)
+                upstream, referer, content_type = module.build_upstream(
+                    path, query, upstream=origin
+                )
+            method = "GET"
+            data = None
+            if prefix == "huangtao" and huangtao.is_playback(path):
+                method = "POST"
+                data = b"{}"
             status, body = hub51.fetch(
                 upstream, referer, proxy=hub51.proxy_from_environment(),
-                allow_redirects=path != "/hub51/image",
+                allow_redirects=path != image_path, method=method, data=data,
             )
             if status != 200:
                 self.send_bytes(status if status == 404 else 502,
                                 b"upstream unavailable", "text/plain; charset=utf-8")
                 return
-            if path == "/hub51/image":
+            if path == image_path:
                 body = hub51.decode_image(body)
                 content_type = hub51.image_content_type(body)
                 self.send_bytes(
@@ -246,7 +293,7 @@ class AdultStaticHandler(SimpleHTTPRequestHandler):
         except hub51.Rejected as exc:
             self.send_bytes(400, str(exc).encode("utf-8"), "text/plain; charset=utf-8")
         except Exception as exc:
-            sys.stderr.write("hub51 relay failed: %s\n" % type(exc).__name__)
+            sys.stderr.write("%s relay failed: %s\n" % (prefix, type(exc).__name__))
             self.send_bytes(502, b"upstream request failed", "text/plain; charset=utf-8")
 
     def do_HEAD(self):
@@ -274,8 +321,10 @@ def main():
     parser.add_argument("--directory", default=DEFAULT_OUTPUT)
     parser.add_argument("--candidates", default=DEFAULT_CANDIDATES)
     parser.add_argument("--policy", default=DEFAULT_POLICY)
+    parser.add_argument("--custom-sites", default=DEFAULT_CUSTOM_SITES)
     args = parser.parse_args()
     AdultStaticHandler.registry = RelayRegistry(args.candidates, args.policy)
+    AdultStaticHandler.custom_registry = CustomSiteRegistry(args.custom_sites)
     handler = lambda *handler_args, **kwargs: AdultStaticHandler(
         *handler_args, directory=args.directory, **kwargs
     )

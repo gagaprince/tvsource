@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 
 UPSTREAM = "https://51djweb.com"
-IMAGE_HOSTS = {"pic.tukqxb.cn"}
+IMAGE_HOSTS = {"pic.utukdp.cn", "pic.tukqxb.cn"}
 IMAGE_KEY = b"f5d965df75336270"
 IMAGE_IV = b"97b60394abc2fbe1"
 USER_AGENT = (
@@ -47,7 +47,7 @@ def _video_id(value):
     return value
 
 
-def build_upstream(path, query_string=""):
+def build_upstream(path, query_string="", upstream=UPSTREAM):
     if not path.startswith("/hub51"):
         raise Rejected("invalid prefix")
     remainder = path[len("/hub51"):]
@@ -55,7 +55,8 @@ def build_upstream(path, query_string=""):
         raise Rejected("invalid prefix")
     parts = [part for part in remainder.split("/") if part]
     query = urllib.parse.parse_qs(query_string, keep_blank_values=True)
-    referer = UPSTREAM + "/"
+    upstream = upstream.rstrip("/")
+    referer = upstream + "/"
 
     if len(parts) in (1, 2) and parts[0] in CATEGORIES:
         category = parts[0]
@@ -116,10 +117,10 @@ def build_upstream(path, query_string=""):
     else:
         raise Rejected("unsupported route")
 
-    return UPSTREAM + upstream_path, referer, content_type
+    return upstream + upstream_path, referer, content_type
 
 
-def build_image_upstream(query_string=""):
+def build_image_upstream(query_string="", upstream=UPSTREAM, image_hosts=IMAGE_HOSTS):
     query = urllib.parse.parse_qs(query_string, keep_blank_values=True)
     if set(query) != {"url"} or len(query["url"]) != 1:
         raise Rejected("invalid image query")
@@ -133,13 +134,13 @@ def build_image_upstream(query_string=""):
         raise Rejected("invalid image port") from exc
     if (
         parts.scheme != "https"
-        or parts.hostname not in IMAGE_HOSTS
+        or parts.hostname not in image_hosts
         or port not in (None, 443)
         or parts.username
         or parts.password
     ):
         raise Rejected("image host is not allowed")
-    return value, UPSTREAM + "/", "image/*"
+    return value, upstream.rstrip("/") + "/", "image/*"
 
 
 def image_content_type(body):
@@ -182,7 +183,7 @@ def decode_image(body):
     return result.stdout
 
 
-def fetch(url, referer, proxy=None, allow_redirects=True):
+def fetch(url, referer, proxy=None, allow_redirects=True, method="GET", data=None):
     headers = {
         "User-Agent": USER_AGENT,
         "Accept": "text/html,application/json;q=0.9,*/*;q=0.8",
@@ -190,7 +191,9 @@ def fetch(url, referer, proxy=None, allow_redirects=True):
         "Accept-Encoding": "identity",
         "Referer": referer,
     }
-    request = urllib.request.Request(url, headers=headers)
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(url, data=data, headers=headers, method=method)
     handlers = []
     if not allow_redirects:
         handlers.append(_NoRedirect())

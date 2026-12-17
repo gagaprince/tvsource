@@ -6,8 +6,10 @@
       "name": "51短剧",
       "type": 3,
       "api": "csp_TvSource51Hub",
-      "jar_path": "jar/tvsource-51hub-v3.jar",
+      "jar_path": "jar/tvsource-51hub-v4.jar",
       "site": "https://51djweb.com",
+      "relay_path": "hub51",
+      "image_hosts": ["pic.utukdp.cn", "pic.tukqxb.cn"],
       "enabled": true,
       "searchable": 1,
       "timeout": 30,
@@ -19,6 +21,34 @@
         "51原创",
         "AI成人漫剧",
         "AI魔改"
+      ]
+    },
+    {
+      "key": "a18_huangtao",
+      "name": "黄桃短剧",
+      "type": 3,
+      "api": "csp_TvSourceHuangTao",
+      "jar_path": "jar/tvsource-51hub-v4.jar",
+      "site": "https://a0de7.sezbfidww.cc",
+      "relay_path": "huangtao",
+      "image_hosts": [
+        "pic.hfdqcn.cn",
+        "new.hfdqcn.cn",
+        "image.hfdqcn.cn",
+        "pic.aluxvl.cn",
+        "aihuangdou.com"
+      ],
+      "enabled": true,
+      "searchable": 1,
+      "timeout": 30,
+      "aliyun_access": "reachable",
+      "review_status": "local_preview",
+      "reviewed_at": null,
+      "categories": [
+        "AI短剧",
+        "AI漫剧",
+        "AI魔改",
+        "AI美女"
       ]
     }
   ]

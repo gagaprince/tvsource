@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import build
 import cms
 import hub51
+import huangtao
 import policy
 import serve
 
@@ -551,6 +552,109 @@ class Hub51RelayTests(unittest.TestCase):
             check=True,
         ).stdout
         self.assertEqual(hub51.decode_image(encrypted), plaintext)
+
+
+class HuangTaoRelayTests(unittest.TestCase):
+    def test_category_detail_search_and_play_routes(self):
+        url, referer, content_type = huangtao.build_upstream(
+            "/huangtao/ai-duanju/2/", upstream="https://example.test"
+        )
+        self.assertEqual(url, "https://example.test/ai-duanju/2/")
+        self.assertIn("text/html", content_type)
+        self.assertTrue(referer.startswith("https://example.test/"))
+
+        url, _, _ = huangtao.build_upstream("/huangtao/video/40289/")
+        self.assertEqual(url, "https://a0de7.sezbfidww.cc/video/40289/")
+
+        path = "/huangtao/api/videos/40289/play"
+        self.assertTrue(huangtao.is_playback(path))
+        url, _, content_type = huangtao.build_upstream(path, "ep=2")
+        self.assertEqual(
+            url,
+            "https://a0de7.sezbfidww.cc/api/videos/40289/episodes/2/playback",
+        )
+        self.assertIn("application/json", content_type)
+        with self.assertRaises(hub51.Rejected):
+            huangtao.build_upstream(path, "ep=2&page_texts=0")
+        with self.assertRaises(hub51.Rejected):
+            huangtao.build_upstream("/huangtao/unknown/")
+
+        url, _, _ = huangtao.build_upstream(
+            "/huangtao/search/video/%E5%89%91%E9%81%93/2/"
+        )
+        self.assertEqual(
+            url,
+            "https://a0de7.sezbfidww.cc/search/video/%E5%89%91%E9%81%93/2/",
+        )
+
+    def test_image_allowlist_and_custom_registry(self):
+        image_url = "https://pic.hfdqcn.cn/upload/a.jpg"
+        upstream, referer, _ = hub51.build_image_upstream(
+            "url=" + urllib.parse.quote(image_url, safe=""),
+            upstream="https://a0de7.sezbfidww.cc",
+            image_hosts=huangtao.IMAGE_HOSTS,
+        )
+        self.assertEqual(upstream, image_url)
+        self.assertIn("a0de7.sezbfidww.cc", referer)
+        with self.assertRaises(hub51.Rejected):
+            hub51.build_image_upstream(
+                "url=" + urllib.parse.quote("https://evil.example/a.jpg", safe=""),
+                image_hosts=huangtao.IMAGE_HOSTS,
+            )
+
+        registry = serve.CustomSiteRegistry(
+            os.path.join(ROOT, "sources", "custom_sites.json")
+        )
+        self.assertEqual(set(registry.sites), {"hub51", "huangtao"})
+        self.assertEqual(
+            registry.sites["huangtao"]["origin"],
+            "https://a0de7.sezbfidww.cc",
+        )
+
+    def test_two_custom_sites_share_jar_but_use_separate_relays(self):
+        items = []
+        for key, api, name, categories in (
+            ("a18_51hub", "csp_TvSource51Hub", "51短剧", ["AI成人短剧"]),
+            ("a18_huangtao", "csp_TvSourceHuangTao", "黄桃短剧", ["AI短剧"]),
+        ):
+            items.append({
+                "custom": True,
+                "item": {
+                    "key": key,
+                    "name": name,
+                    "type": 3,
+                    "api": api,
+                    "jar_path": "jar/tvsource-51hub-v4.jar",
+                    "site": "https://example.test",
+                    "relay_path": build.CUSTOM_RELAY_PATHS[key],
+                    "searchable": 1,
+                    "review_status": "local_preview",
+                },
+                "categories": categories,
+            })
+        document = build.render(
+            items,
+            local_preview=True,
+            jar_base_url="https://tv.example/secret",
+            custom_relay_origin="https://tv.example/secret",
+        )
+        self.assertEqual(len({site["jar"] for site in document["sites"]}), 1)
+        self.assertEqual(document["spider"], document["sites"][0]["jar"])
+        bases = {
+            site["key"]: json.loads(site["ext"])["base"]
+            for site in document["sites"]
+        }
+        self.assertEqual(bases["a18_51hub"], "https://tv.example/secret/hub51")
+        self.assertEqual(bases["a18_huangtao"], "https://tv.example/secret/huangtao")
+        build.validate_document(document, allow_http=True)
+
+        with self.assertRaises(ValueError):
+            build.render(
+                items,
+                local_preview=True,
+                jar_base_url="https://tv.example/secret",
+                hub51_base_url="https://tv.example/secret/hub51",
+            )
 
 
 if __name__ == "__main__":

@@ -22,7 +22,14 @@ DEFAULT_OUTPUT_DIR = os.path.join(ROOT, "output")
 MAX_SITES = 20
 MIN_SCORE = 60.0
 ALIYUN_RANK = {"reachable": 2, "unknown": 1, "unreachable": 0}
-CUSTOM_APIS = {"a18_51hub": "csp_TvSource51Hub"}
+CUSTOM_APIS = {
+    "a18_51hub": "csp_TvSource51Hub",
+    "a18_huangtao": "csp_TvSourceHuangTao",
+}
+CUSTOM_RELAY_PATHS = {
+    "a18_51hub": "hub51",
+    "a18_huangtao": "huangtao",
+}
 
 
 def validate_candidate(item):
@@ -186,8 +193,19 @@ def select_custom_sites(document, local_preview=False):
             raise ValueError("custom site is not allowlisted: %s" % key)
         if item.get("type") != 3:
             raise ValueError("%s: custom site must use type 3" % key)
-        if not re.fullmatch(r"jar/tvsource-51hub-v[0-9]+\.jar", item.get("jar_path", "")):
+        if not re.fullmatch(
+            r"jar/tvsource-(?:51hub|custom)-v[0-9]+\.jar", item.get("jar_path", "")
+        ):
             raise ValueError("%s: invalid versioned jar path" % key)
+        expected_relay = CUSTOM_RELAY_PATHS.get(key)
+        if not expected_relay or item.get("relay_path", expected_relay) != expected_relay:
+            raise ValueError("%s: invalid custom relay path" % key)
+        image_hosts = item.get("image_hosts", [])
+        if not isinstance(image_hosts, list) or any(
+            not isinstance(host, str) or not host or "/" in host
+            for host in image_hosts
+        ):
+            raise ValueError("%s: invalid image host allowlist" % key)
         site_parts = urllib.parse.urlsplit(item.get("site", ""))
         if site_parts.scheme != "https" or not site_parts.hostname:
             raise ValueError("%s: HTTPS site origin is required" % key)
@@ -211,7 +229,7 @@ def select_custom_sites(document, local_preview=False):
 
 def render(
     records, local_preview=False, relay_base_url="", preview_label="本地预览",
-    jar_base_url="", hub51_base_url=""
+    jar_base_url="", hub51_base_url="", custom_relay_origin=""
 ):
     sites = []
     global_spider = ""
@@ -221,7 +239,16 @@ def render(
         if record.get("custom"):
             if not jar_base_url:
                 raise ValueError("custom sites require an absolute jar base URL")
-            hub_base = hub51_base_url or item["site"]
+            if custom_relay_origin:
+                hub_base = custom_relay_origin.rstrip("/") + "/" + item.get(
+                    "relay_path", CUSTOM_RELAY_PATHS[item["key"]]
+                )
+            elif item["key"] == "a18_huangtao":
+                raise ValueError(
+                    "a18_huangtao requires --custom-relay-origin or --relay-base-url"
+                )
+            else:
+                hub_base = hub51_base_url or item["site"]
             site = {
                 "key": item["key"],
                 "name": name,
@@ -239,7 +266,7 @@ def render(
             if global_spider and global_spider != site["jar"]:
                 raise ValueError("custom sites must share one preload jar")
             global_spider = site["jar"]
-            if relay_base_url or hub51_base_url:
+            if relay_base_url or hub51_base_url or custom_relay_origin:
                 options = json.loads(site["ext"])
                 options["imageProxy"] = True
                 site["ext"] = json.dumps(
@@ -364,6 +391,11 @@ def main():
         default=os.environ.get("TVSOURCE_HUB51_BASE_URL", "").strip(),
     )
     parser.add_argument(
+        "--custom-relay-origin",
+        default=os.environ.get("TVSOURCE_CUSTOM_RELAY_ORIGIN", "").strip(),
+        help="Public origin for custom-site relays; each site appends its fixed path",
+    )
+    parser.add_argument(
         "--aliyun-only",
         action="store_true",
         help="only include candidates verified reachable from the Aliyun VPS",
@@ -433,11 +465,15 @@ def main():
     if args.relay_base_url:
         jar_base_url = jar_base_url or args.relay_base_url
         hub51_base_url = hub51_base_url or args.relay_base_url + "/hub51"
+        custom_relay_origin = args.custom_relay_origin or args.relay_base_url
+    else:
+        custom_relay_origin = args.custom_relay_origin
     if custom_records and not jar_base_url:
         raise SystemExit("custom sites require --jar-base-url or --relay-base-url")
     for option_name, value in (
         ("--jar-base-url", jar_base_url),
         ("--hub51-base-url", hub51_base_url),
+        ("--custom-relay-origin", custom_relay_origin),
     ):
         if not value:
             continue
@@ -452,7 +488,8 @@ def main():
     all_records = records + custom_records
     document = render(
         all_records, args.local_preview, args.relay_base_url, args.preview_label,
-        jar_base_url=jar_base_url, hub51_base_url=hub51_base_url
+        jar_base_url=jar_base_url, hub51_base_url=hub51_base_url,
+        custom_relay_origin=custom_relay_origin,
     )
     common.atomic_write(output, json.dumps(document, ensure_ascii=False, indent=2) + "\n")
     os.chmod(output, 0o644)

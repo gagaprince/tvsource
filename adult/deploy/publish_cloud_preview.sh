@@ -26,7 +26,7 @@ upload zone.conf "$ROOT/adult/deploy/tvsource-adult-zone.conf"
 upload install.py "$ROOT/adult/deploy/install_cloud_preview.py"
 upload service.template "$ROOT/adult/deploy/tvsource-adult.service"
 
-tar -czf - -C "$ROOT/adult" scripts sources/vod_candidates.json sources/category_policy.json | \
+tar -czf - -C "$ROOT/adult" scripts sources/vod_candidates.json sources/category_policy.json sources/custom_sites.json | \
     ssh -o BatchMode=yes "$HOST" "mkdir -p '$REMOTE_DIR/code' && tar -xzf - -C '$REMOTE_DIR/code'"
 
 JARS="$(python3 - "$CONFIG" <<'PY'
