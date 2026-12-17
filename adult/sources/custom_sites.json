@@ -6,7 +6,7 @@
       "name": "51短剧",
       "type": 3,
       "api": "csp_TvSource51Hub",
-      "jar_path": "jar/tvsource-51hub-v4.jar",
+      "jar_path": "jar/tvsource-51hub-v5.jar",
       "site": "https://51djweb.com",
       "relay_path": "hub51",
       "image_hosts": ["pic.utukdp.cn", "pic.tukqxb.cn"],
@@ -28,7 +28,7 @@
       "name": "黄桃短剧",
       "type": 3,
       "api": "csp_TvSourceHuangTao",
-      "jar_path": "jar/tvsource-51hub-v4.jar",
+      "jar_path": "jar/tvsource-51hub-v5.jar",
       "site": "https://a0de7.sezbfidww.cc",
       "relay_path": "huangtao",
       "image_hosts": [
@@ -49,6 +49,28 @@
         "AI漫剧",
         "AI魔改",
         "AI美女"
+      ]
+    },
+    {
+      "key": "a18_91crdjai",
+      "name": "91短剧",
+      "type": 3,
+      "api": "csp_TvSource91Crd",
+      "jar_path": "jar/tvsource-51hub-v5.jar",
+      "site": "https://thu.elqpbtlo.cc",
+      "relay_path": "crd91",
+      "image_hosts": ["pic.hfdqcn.cn"],
+      "enabled": true,
+      "searchable": 1,
+      "timeout": 30,
+      "aliyun_access": "reachable",
+      "review_status": "local_preview",
+      "reviewed_at": null,
+      "categories": [
+        "成人短剧",
+        "成人漫剧",
+        "真人剧",
+        "成人视频"
       ]
     }
   ]

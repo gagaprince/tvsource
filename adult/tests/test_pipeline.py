@@ -13,6 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
 import build
+import crd91
 import cms
 import hub51
 import huangtao
@@ -605,17 +606,18 @@ class HuangTaoRelayTests(unittest.TestCase):
         registry = serve.CustomSiteRegistry(
             os.path.join(ROOT, "sources", "custom_sites.json")
         )
-        self.assertEqual(set(registry.sites), {"hub51", "huangtao"})
+        self.assertEqual(set(registry.sites), {"hub51", "huangtao", "crd91"})
         self.assertEqual(
             registry.sites["huangtao"]["origin"],
             "https://a0de7.sezbfidww.cc",
         )
 
-    def test_two_custom_sites_share_jar_but_use_separate_relays(self):
+    def test_custom_sites_share_jar_but_use_separate_relays(self):
         items = []
         for key, api, name, categories in (
             ("a18_51hub", "csp_TvSource51Hub", "51短剧", ["AI成人短剧"]),
             ("a18_huangtao", "csp_TvSourceHuangTao", "黄桃短剧", ["AI短剧"]),
+            ("a18_91crdjai", "csp_TvSource91Crd", "91短剧", ["成人短剧"]),
         ):
             items.append({
                 "custom": True,
@@ -646,6 +648,7 @@ class HuangTaoRelayTests(unittest.TestCase):
         }
         self.assertEqual(bases["a18_51hub"], "https://tv.example/secret/hub51")
         self.assertEqual(bases["a18_huangtao"], "https://tv.example/secret/huangtao")
+        self.assertEqual(bases["a18_91crdjai"], "https://tv.example/secret/crd91")
         build.validate_document(document, allow_http=True)
 
         with self.assertRaises(ValueError):
@@ -654,6 +657,56 @@ class HuangTaoRelayTests(unittest.TestCase):
                 local_preview=True,
                 jar_base_url="https://tv.example/secret",
                 hub51_base_url="https://tv.example/secret/hub51",
+            )
+
+
+class Crd91RelayTests(unittest.TestCase):
+    def test_category_detail_search_and_play_routes(self):
+        url, _, content_type = crd91.build_upstream("/crd91/duanju/2/")
+        self.assertEqual(url, "https://thu.elqpbtlo.cc/duanju/page/2/")
+        self.assertIn("text/html", content_type)
+        url, _, _ = crd91.build_upstream("/crd91/manju/")
+        self.assertEqual(url, "https://thu.elqpbtlo.cc/manju/")
+
+        url, referer, _ = crd91.build_upstream("/crd91/video/duanju/15610/")
+        self.assertEqual(url, "https://thu.elqpbtlo.cc/duanju/15610/1/")
+        self.assertIn("/duanju/15610/1/", referer)
+
+        path = "/crd91/api/videos/15610/play"
+        self.assertTrue(crd91.is_playback(path))
+        url, _, content_type = crd91.build_upstream(path, "ep=2")
+        self.assertEqual(
+            url,
+            "https://thu.elqpbtlo.cc/api/videos/15610/episodes/2/playback",
+        )
+        self.assertIn("application/json", content_type)
+        with self.assertRaises(hub51.Rejected):
+            crd91.build_upstream(path, "ep=2&page_texts=0")
+        with self.assertRaises(hub51.Rejected):
+            crd91.build_upstream("/crd91/video/xiaoshuo/15610/")
+
+        url, _, _ = crd91.build_upstream(
+            "/crd91/search/video/%E6%80%BB%E8%A3%81/2/"
+        )
+        self.assertEqual(
+            url,
+            "https://thu.elqpbtlo.cc/search/%E6%80%BB%E8%A3%81/page/2/",
+        )
+        with self.assertRaises(hub51.Rejected):
+            crd91.build_upstream("/crd91/unknown/")
+
+    def test_image_allowlist(self):
+        image_url = "https://pic.hfdqcn.cn/upload/a.jpg"
+        upstream, _, _ = hub51.build_image_upstream(
+            "url=" + urllib.parse.quote(image_url, safe=""),
+            upstream="https://thu.elqpbtlo.cc",
+            image_hosts=crd91.IMAGE_HOSTS,
+        )
+        self.assertEqual(upstream, image_url)
+        with self.assertRaises(hub51.Rejected):
+            hub51.build_image_upstream(
+                "url=" + urllib.parse.quote("https://evil.example/a.jpg", safe=""),
+                image_hosts=crd91.IMAGE_HOSTS,
             )
 
 

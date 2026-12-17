@@ -31,6 +31,7 @@ MARKER = "    location / {\n        return 404;\n    }\n"
 CUSTOM_RELAYS = {
     "a18_51hub": ("csp_TvSource51Hub", "hub51", "ai-duanju"),
     "a18_huangtao": ("csp_TvSourceHuangTao", "huangtao", "ai-duanju"),
+    "a18_91crdjai": ("csp_TvSource91Crd", "crd91", "duanju"),
 }
 
 

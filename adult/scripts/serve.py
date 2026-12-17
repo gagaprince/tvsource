@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cms
 import common
+import crd91
 import hub51
 import huangtao
 
@@ -88,7 +89,7 @@ class RelayRegistry:
 
 
 class CustomSiteRegistry:
-    MODULES = {"hub51": hub51, "huangtao": huangtao}
+    MODULES = {"hub51": hub51, "huangtao": huangtao, "crd91": crd91}
 
     def __init__(self, custom_sites_path):
         with open(custom_sites_path, encoding="utf-8") as handle:
@@ -270,7 +271,7 @@ class AdultStaticHandler(SimpleHTTPRequestHandler):
                 )
             method = "GET"
             data = None
-            if prefix == "huangtao" and huangtao.is_playback(path):
+            if prefix in ("huangtao", "crd91") and module.is_playback(path):
                 method = "POST"
                 data = b"{}"
             status, body = hub51.fetch(

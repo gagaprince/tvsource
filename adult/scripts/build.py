@@ -25,10 +25,12 @@ ALIYUN_RANK = {"reachable": 2, "unknown": 1, "unreachable": 0}
 CUSTOM_APIS = {
     "a18_51hub": "csp_TvSource51Hub",
     "a18_huangtao": "csp_TvSourceHuangTao",
+    "a18_91crdjai": "csp_TvSource91Crd",
 }
 CUSTOM_RELAY_PATHS = {
     "a18_51hub": "hub51",
     "a18_huangtao": "huangtao",
+    "a18_91crdjai": "crd91",
 }
 
 

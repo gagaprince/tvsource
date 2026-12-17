@@ -14,6 +14,12 @@ import java.util.regex.Pattern;
 
 public final class Hub51Parser {
     private static final Pattern TRACK_ID = Pattern.compile("data-track(?:-item)?-id=\"(\\d+)\"");
+    private static final Pattern CRD91_CARD = Pattern.compile(
+            "<a\\b([^>]*)>([\\s\\S]*?)</a>", Pattern.CASE_INSENSITIVE
+    );
+    private static final Pattern CRD91_HREF = Pattern.compile(
+            "^/(duanju|manju|zhenrenju|shipin)/\\d+(?:-[^/]*)?/$", Pattern.CASE_INSENSITIVE
+    );
     private static final Pattern ITEM_TITLE = Pattern.compile(
             "\\bdata-track-item-name\\s*=\\s*[\"']([^\"']*)[\"']", Pattern.CASE_INSENSITIVE
     );
@@ -31,6 +37,7 @@ public final class Hub51Parser {
     );
     private static final Pattern TOTAL = Pattern.compile("data-panel-total=\"(\\d+)\"");
     private static final Pattern SEARCH_PAGES = Pattern.compile("data-pages=\"(\\d+)\"");
+    private static final Pattern SEARCH_TOTAL = Pattern.compile("data-search-result-count=\"(\\d+)\"");
     private static final Pattern YEAR = Pattern.compile("(19|20)\\d{2}");
     private static final Pattern DENIED = Pattern.compile(
             "未成年|幼女|儿童|萝莉|正太|学生|校园|童颜|少女|" +
@@ -71,6 +78,74 @@ public final class Hub51Parser {
         if (pagesMatcher.find()) {
             result.pageCount = Math.max(1, Integer.parseInt(pagesMatcher.group(1)));
         }
+        return result;
+    }
+
+    public static CategoryPage parseCrd91Category(
+            String html, String origin, int page, String expectedCategory
+    ) {
+        return parseCrd91Cards(html, origin, page, expectedCategory);
+    }
+
+    public static CategoryPage parseCrd91Search(String html, String origin, int page) {
+        return parseCrd91Cards(html, origin, page, "");
+    }
+
+    private static CategoryPage parseCrd91Cards(
+            String html, String origin, int page, String expectedCategory
+    ) {
+        CategoryPage result = new CategoryPage();
+        Set<String> seen = new LinkedHashSet<>();
+        Matcher matcher = CRD91_CARD.matcher(html);
+        while (matcher.find()) {
+            String opening = matcher.group(1);
+            String body = matcher.group(2);
+            if (!"video".equalsIgnoreCase(attr(opening, "data-track-item-type"))) continue;
+            String href = attr(opening, "href");
+            Matcher hrefMatcher = CRD91_HREF.matcher(href);
+            if (!hrefMatcher.find()) continue;
+            String category = hrefMatcher.group(1).toLowerCase();
+            if (!expectedCategory.isEmpty() && !expectedCategory.equals(category)) continue;
+            String numericId = attr(opening, "data-track-item-id");
+            if (!numericId.matches("\\d{1,10}") || !seen.add(category + "__" + numericId)) continue;
+            String block = opening + body;
+            result.rawCount++;
+            if (!isAllowed(decodedText(block))) continue;
+
+            String title = attr(opening, "data-track-item-name");
+            if (title.isEmpty()) {
+                Matcher titleMatcher = Pattern.compile("<h3\\b[^>]*>([\\s\\S]*?)</h3>").matcher(body);
+                if (titleMatcher.find()) title = cleanText(titleMatcher.group(1));
+            }
+            if (title.isEmpty()) title = attr(body, "alt");
+            if (title.isEmpty()) title = "短剧 " + numericId;
+
+            String picture = firstGroup(DATA_SRC, block);
+            if (picture.isEmpty()) {
+                Matcher srcMatcher = SRC.matcher(body);
+                while (srcMatcher.find()) {
+                    String candidate = decodeHtml(srcMatcher.group(1));
+                    if (!candidate.startsWith("data:")) {
+                        picture = candidate;
+                        break;
+                    }
+                }
+            }
+            String remarks = "";
+            Matcher remarksMatcher = REMARKS.matcher(cleanText(body));
+            if (remarksMatcher.find()) remarks = remarksMatcher.group(1).replaceAll("\\s+", "");
+            String id = category + "__" + numericId;
+            result.items.add(new Video(id, title, absoluteUrl(picture, origin), remarks, "", ""));
+        }
+
+        Matcher pagesMatcher = SEARCH_PAGES.matcher(html);
+        if (pagesMatcher.find()) {
+            result.pageCount = Math.max(1, Integer.parseInt(pagesMatcher.group(1)));
+        } else {
+            result.pageCount = result.rawCount >= 20 ? page + 1 : Math.max(1, page);
+        }
+        Matcher totalMatcher = SEARCH_TOTAL.matcher(html);
+        if (totalMatcher.find()) result.total = Integer.parseInt(totalMatcher.group(1));
         return result;
     }
 
@@ -146,7 +221,19 @@ public final class Hub51Parser {
     }
 
     public static Detail parseHuangTaoDetail(String html, String origin) throws Exception {
-        JSONObject data = initialJson(html, "ninePlayData");
+        return parseEpisodeDetail(html, origin, "ninePlayData", "");
+    }
+
+    public static Detail parseCrd91Detail(
+            String html, String origin, String videoId
+    ) throws Exception {
+        return parseEpisodeDetail(html, origin, "playInitialData", videoId);
+    }
+
+    private static Detail parseEpisodeDetail(
+            String html, String origin, String initialDataId, String overrideVideoId
+    ) throws Exception {
+        JSONObject data = initialJson(html, initialDataId);
         String id = data.optString("id", "");
         if (!id.matches("\\d+")) throw new IllegalArgumentException("详情缺少视频 ID");
         String title = data.optString("title", "").trim();
@@ -160,7 +247,7 @@ public final class Hub51Parser {
         }
 
         Video video = new Video(
-                id,
+                overrideVideoId == null || overrideVideoId.isEmpty() ? id : overrideVideoId,
                 title,
                 absoluteUrl(data.optString("poster", ""), origin),
                 data.optString("epCount", ""),

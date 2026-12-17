@@ -18,6 +18,8 @@ public final class Hub51ParserTest {
             liveTests(args.length > 1 ? args[1] : "15017");
         } else if (args.length >= 1 && "--huangtao-live".equals(args[0])) {
             huangtaoLiveTests(args.length > 1 ? args[1] : "40289");
+        } else if (args.length >= 1 && "--crd91-live".equals(args[0])) {
+            crd91LiveTests(args.length > 1 ? args[1] : "15610");
         }
         System.out.println("Hub51ParserTest OK");
     }
@@ -108,6 +110,52 @@ public final class Hub51ParserTest {
                 Hub51Parser.parseHuangTaoPlay(huangtaoPlay).contains("huangtao.m3u8"),
                 "HuangTao play URL expected"
         );
+
+        String crd91Category = "<html><div class=\"grid\">"
+                + "<a class=\"card\" href=\"/duanju/301-good/\" data-track-item-id=\"301\" "
+                + "data-track-item-type=\"video\" data-track-item-name=\"91正常短剧\">"
+                + "<img data-src=\"https://pic.hfdqcn.cn/301.jpg\">"
+                + "<span class=\"eps-flag\">更新中 · 3集</span></a>"
+                + "<a class=\"card\" href=\"/duanju/302-bad/\" data-track-item-id=\"302\" "
+                + "data-track-item-type=\"video\" data-track-item-name=\"排除短剧\">"
+                + "<p>乱伦题材</p></a>"
+                + "<a class=\"card\" href=\"/xiaoshuo/303/\" data-track-item-id=\"303\" "
+                + "data-track-item-type=\"novel\" data-track-item-name=\"小说结果\"></a>"
+                + "</div><nav data-pages=\"73\"></nav></html>";
+        Hub51Parser.CategoryPage crd91Page = Hub51Parser.parseCrd91Category(
+                crd91Category, "https://91crdjai.com", 1, "duanju"
+        );
+        require(crd91Page.rawCount == 2, "two 91CRD video cards expected");
+        require(crd91Page.items.size() == 1, "91CRD denied card should be removed");
+        require(crd91Page.items.get(0).id.equals("duanju__301"), "91CRD composite ID expected");
+        require(crd91Page.items.get(0).title.equals("91正常短剧"), "91CRD title expected");
+        require(crd91Page.items.get(0).remarks.equals("更新中·3集"), "91CRD remarks expected");
+        require(crd91Page.pageCount == 73, "91CRD pager expected");
+
+        String crd91Search = crd91Category.replace(
+                "</div><nav",
+                "<a class=\"card\" href=\"/zhenrenju/304-good/\" "
+                + "data-track-item-id=\"304\" data-track-item-type=\"video\" "
+                + "data-track-item-name=\"真人结果\"></a></div><nav"
+        );
+        Hub51Parser.CategoryPage search = Hub51Parser.parseCrd91Search(
+                crd91Search, "https://91crdjai.com", 1
+        );
+        require(search.items.size() == 2, "91CRD search should keep only allowed videos");
+
+        String crd91Detail = "<script id=\"playInitialData\" type=\"application/json\">"
+                + "{\"id\":\"301\",\"title\":\"91正常短剧\","
+                + "\"poster\":\"https://pic.hfdqcn.cn/301.jpg\","
+                + "\"description\":\"公开简介\","
+                + "\"eps\":[{\"n\":1},{\"n\":2}],"
+                + "\"tracking\":{\"drama_tag_name\":\"都市,爱情\","
+                + "\"drama_type_name\":\"成人短剧\"}}</script>";
+        Hub51Parser.Detail crd91Parsed = Hub51Parser.parseCrd91Detail(
+                crd91Detail, "https://91crdjai.com", "duanju__301"
+        );
+        require(crd91Parsed.video.id.equals("duanju__301"), "91CRD detail ID expected");
+        require(crd91Parsed.typeName.equals("成人短剧"), "91CRD category expected");
+        require(crd91Parsed.episodes.size() == 2, "91CRD episodes expected");
     }
 
     private static void fixtureTests(
@@ -208,6 +256,42 @@ public final class Hub51ParserTest {
         System.out.println("huangtao detail: episodes=" + detail.episodes.size()
                 + " titleLength=" + detail.video.title.length());
         require(!detail.episodes.isEmpty(), "HuangTao episodes expected");
+    }
+
+    private static void crd91LiveTests(String videoId) throws Exception {
+        Hub51Http http = new Hub51Http();
+        String origin = "https://91crdjai.com";
+        Hub51Http.Response categoryResponse = http.get(origin + "/duanju/", origin + "/");
+        require(categoryResponse.status == 200, "91CRD category HTTP " + categoryResponse.status);
+        Hub51Parser.CategoryPage page = Hub51Parser.parseCrd91Category(
+                categoryResponse.body, origin, 1, "duanju"
+        );
+        System.out.println("91crd category: raw=" + page.rawCount + " visible=" + page.items.size()
+                + " pages=" + page.pageCount);
+        require(page.items.size() > 0, "91CRD visible cards expected");
+
+        Hub51Http.Response searchResponse = http.get(
+                origin + "/search/" + java.net.URLEncoder.encode("总裁", "UTF-8") + "/",
+                origin + "/"
+        );
+        require(searchResponse.status == 200, "91CRD search HTTP " + searchResponse.status);
+        Hub51Parser.CategoryPage search = Hub51Parser.parseCrd91Search(
+                searchResponse.body, origin, 1
+        );
+        System.out.println("91crd search: raw=" + search.rawCount + " visible=" + search.items.size()
+                + " pages=" + search.pageCount);
+        require(search.items.size() > 0, "91CRD search results expected");
+
+        Hub51Http.Response detailResponse = http.get(
+                origin + "/duanju/" + videoId + "/1/", origin + "/"
+        );
+        require(detailResponse.status == 200, "91CRD detail HTTP " + detailResponse.status);
+        Hub51Parser.Detail detail = Hub51Parser.parseCrd91Detail(
+                detailResponse.body, origin, "duanju__" + videoId
+        );
+        System.out.println("91crd detail: episodes=" + detail.episodes.size()
+                + " titleLength=" + detail.video.title.length());
+        require(!detail.episodes.isEmpty(), "91CRD episodes expected");
     }
 
     private static void require(boolean condition, String message) {
