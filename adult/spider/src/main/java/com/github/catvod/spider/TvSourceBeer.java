@@ -30,6 +30,17 @@ public class TvSourceBeer extends Spider {
             new Category("dcbq", "擦边撩骚"),
             new Category("zzs", "性爱技巧"),
             new Category("mrds", "每日大赛"),
+            new Category("whhj", "网黄合集"),
+            new Category("mrdg", "吃瓜榜单"),
+            new Category("qghj", "瓜友点播"),
+            new Category("rdsj", "热门大瓜"),
+            new Category("bkdg", "必看大瓜"),
+            new Category("lldd", "伦理道德"),
+            new Category("thjx", "探花精选"),
+            new Category("xsxy", "学生校园"),
+            new Category("whhl", "网红黑料"),
+            new Category("ldcg", "领导干部"),
+            new Category("rrcg", "人人吃瓜"),
     };
 
     private String site = DEFAULT_SITE;

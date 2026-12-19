@@ -20,7 +20,7 @@ public final class WoggClientTest {
                     + "<img data-src=\"//img.example.com/qyn.jpg\">"
                     + "<a class=\"video-serial\">全36集</a><span>2019</span></div>";
             detailHtml = "<h1 class=\"page-title\">庆余年 第一季</h1>"
-                    + "<p class=\"sqjj_a\">完整简介</p>"
+                    + "<p class=\"sqjj_a\">这是一段完整的影片简介内容</p>"
                     + "<div class=\"module-row-one\"><a "
                     + "data-clipboard-text=\"https://pan.quark.cn/s/eb95ac9c00f0\"></a></div>"
                     + "<div class=\"module-row-one\"><a "

@@ -4,10 +4,10 @@
     "name": "玩偶哥哥 | 夸克",
     "mode": "spider",
     "api": "csp_TvSourcePan",
-      "jar": "/jar/tvsource-pan-v3.jar",
+    "jar": "/jar/tvsource-pan-v4.jar",
     "search_path": "/pan/wogg?drive=quark",
-      "search_mode": "wogg",
-      "wogg_base": "https://www.wogg.net",
+    "search_mode": "wogg",
+    "wogg_base": "https://www.wogg.net",
     "timeout": 45,
     "enabled": true
   },
@@ -23,7 +23,7 @@
     "name": "网盘搜索 | 夸克",
     "mode": "spider",
     "api": "csp_TvSourcePan",
-    "jar": "/jar/tvsource-pan-v2.jar",
+    "jar": "/jar/tvsource-pan-v4.jar",
     "search_path": "/pan/sopan?drive=quark",
     "timeout": 45,
     "enabled": true

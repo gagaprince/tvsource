@@ -5,6 +5,7 @@ import android.util.Log;
 
 import com.github.catvod.crawler.Spider;
 import com.tvsource.pan.CookieStore;
+import com.tvsource.pan.HostActivities;
 import com.tvsource.pan.Http;
 import com.tvsource.pan.Ids;
 import com.tvsource.pan.QuarkClient;
@@ -30,6 +31,7 @@ public final class TvSourcePan extends Spider {
     @Override
     public void init(Context context, String extend) throws Exception {
         this.context = context.getApplicationContext();
+        HostActivities.install(context);
         this.quark = new QuarkClient(new CookieStore(this.context));
         this.wogg = new WoggClient(WoggClient.DEFAULT_BASE);
         configureEndpoints(extend == null ? "" : extend.trim());
@@ -313,7 +315,11 @@ public final class TvSourcePan extends Spider {
     }
 
     private static void logFailure(String stage, Exception error) {
-        Log.w(TAG, stage + " failed: " + error.getClass().getSimpleName());
+        String message = error.getMessage();
+        if (message == null || message.trim().isEmpty()) message = "no message";
+        message = message.replaceAll("(?i)https?://\\S+", "<url>");
+        if (message.length() > 160) message = message.substring(0, 160);
+        Log.w(TAG, stage + " failed: " + error.getClass().getSimpleName() + ": " + message);
     }
 
     private static final class ResolvedShare {

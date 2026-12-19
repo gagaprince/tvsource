@@ -11,7 +11,7 @@ PREFIX = "/beer"
 UPSTREAM = "https://beer.nsgztdfs.cc"
 IMAGE_HOSTS = {"pic.ksfwni.cn"}
 CATEGORIES = {
-    "cbdj", "51djc", "ysyl", "jpdm", "yczq", "snsn", "dcbq", "zzs", "mrds"
+    "cbdj", "51djc", "ysyl", "jpdm", "yczq", "snsn", "dcbq", "zzs", "mrds","whhj", "mrdg","qghj","rdsj", "bkdg", "lldd", "thjx", "xsxy", "whhl", "ldcg", "rrcg",
 }
 
 

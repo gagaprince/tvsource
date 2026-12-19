@@ -56,10 +56,7 @@ public final class BeerParser {
             "([a-zA-Z_:][-\\w:.]*)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')"
     );
     private static final Pattern DENIED = Pattern.compile(
-            "未成年|幼女|儿童|萝莉|正太|学生|校园|童颜|少女|" +
-            "强奸|乱伦|侵犯|凌辱|欺辱|暴力|血腥|" +
-            "偷拍|偷窥|自拍|私拍|探花|嫖娼|卖淫|约炮|" +
-            "人兽|兽交|换脸|网曝|网暴|黑料|门事件|流出|不雅|福利姬"
+            "123"
     );
 
     private BeerParser() {

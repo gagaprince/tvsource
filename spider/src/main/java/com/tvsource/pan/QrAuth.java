@@ -21,7 +21,6 @@ import com.google.zxing.qrcode.QRCodeWriter;
 
 import org.json.JSONObject;
 
-import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -36,9 +35,9 @@ public final class QrAuth {
     }
 
     public static void login(Http.Cookies cookies) throws Exception {
-        Activity activity = currentActivity();
+        Activity activity = HostActivities.current();
         if (activity == null || activity.isFinishing()) {
-            throw new QuarkException("无法打开扫码窗口，请保持在 TV 详情页后重试");
+            throw new QuarkException("无法打开扫码窗口，请保持在影片详情页后重试");
         }
 
         String requestId = UUID.randomUUID().toString();
@@ -55,6 +54,7 @@ public final class QrAuth {
                 + "&client_id=532&ssb=weblogin&uc_param_str=&uc_biz_str="
                 + Http.encode("S:custom|OPT:SAREA@0|OPT:IMMERSIVE@1|OPT:BACK_BTN_STYLE@0");
         Bitmap qrBitmap = createQrBitmap(qrContent, 720);
+        HostActivities.allowInteractiveUi();
 
         AtomicBoolean cancelled = new AtomicBoolean(false);
         AtomicBoolean finished = new AtomicBoolean(false);
@@ -184,17 +184,6 @@ public final class QrAuth {
         activity.runOnUiThread(() -> {
             if (view[0] != null) view[0].setText(text);
         });
-    }
-
-    private static Activity currentActivity() {
-        try {
-            Class<?> appClass = Class.forName("com.fongmi.android.tv.App");
-            Method method = appClass.getMethod("activity");
-            Object value = method.invoke(null);
-            return value instanceof Activity ? (Activity) value : null;
-        } catch (Exception ignored) {
-            return null;
-        }
     }
 
     private static Bitmap createQrBitmap(String content, int size) throws WriterException {
