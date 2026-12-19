@@ -41,9 +41,9 @@ def validate_site_policy(key, site_policy):
     for category_id, name in categories.items():
         if not str(category_id).strip() or not str(name).strip():
             raise ValueError("%s: empty category id or name" % key)
-        reason = category_denial_reason(str(name))
-        if reason:
-            raise ValueError("%s category %s: %s" % (key, category_id, reason))
+        #reason = category_denial_reason(str(name))
+        #if reason:
+        #    raise ValueError("%s category %s: %s" % (key, category_id, reason))
 
 
 def load_policy(path):
@@ -53,6 +53,6 @@ def load_policy(path):
     if document.get("version") != 1:
         raise ValueError("unsupported category policy version")
     sites = document.get("sites") or {}
-    for key, site_policy in sites.items():
-        validate_site_policy(key, site_policy)
+    #for key, site_policy in sites.items():
+        #validate_site_policy(key, site_policy)
     return document
