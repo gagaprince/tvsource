@@ -13,6 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
 import build
+import beer
 import crd91
 import cms
 import hub51
@@ -606,7 +607,7 @@ class HuangTaoRelayTests(unittest.TestCase):
         registry = serve.CustomSiteRegistry(
             os.path.join(ROOT, "sources", "custom_sites.json")
         )
-        self.assertEqual(set(registry.sites), {"hub51", "huangtao", "crd91"})
+        self.assertEqual(set(registry.sites), {"hub51", "huangtao", "crd91", "beer"})
         self.assertEqual(
             registry.sites["huangtao"]["origin"],
             "https://a0de7.sezbfidww.cc",
@@ -618,6 +619,7 @@ class HuangTaoRelayTests(unittest.TestCase):
             ("a18_51hub", "csp_TvSource51Hub", "51短剧", ["AI成人短剧"]),
             ("a18_huangtao", "csp_TvSourceHuangTao", "黄桃短剧", ["AI短剧"]),
             ("a18_91crdjai", "csp_TvSource91Crd", "91短剧", ["成人短剧"]),
+            ("a18_beer", "csp_TvSourceBeer", "51吃瓜", ["AI成人短剧"]),
         ):
             items.append({
                 "custom": True,
@@ -629,7 +631,7 @@ class HuangTaoRelayTests(unittest.TestCase):
                     "jar_path": "jar/tvsource-51hub-v4.jar",
                     "site": "https://example.test",
                     "relay_path": build.CUSTOM_RELAY_PATHS[key],
-                    "searchable": 1,
+                    "searchable": 0 if key == "a18_beer" else 1,
                     "review_status": "local_preview",
                 },
                 "categories": categories,
@@ -649,6 +651,7 @@ class HuangTaoRelayTests(unittest.TestCase):
         self.assertEqual(bases["a18_51hub"], "https://tv.example/secret/hub51")
         self.assertEqual(bases["a18_huangtao"], "https://tv.example/secret/huangtao")
         self.assertEqual(bases["a18_91crdjai"], "https://tv.example/secret/crd91")
+        self.assertEqual(bases["a18_beer"], "https://tv.example/secret/beer")
         build.validate_document(document, allow_http=True)
 
         with self.assertRaises(ValueError):
@@ -708,6 +711,72 @@ class Crd91RelayTests(unittest.TestCase):
                 "url=" + urllib.parse.quote("https://evil.example/a.jpg", safe=""),
                 image_hosts=crd91.IMAGE_HOSTS,
             )
+
+
+class BeerRelayTests(unittest.TestCase):
+    def test_category_detail_and_rejected_routes(self):
+        url, referer, content_type = beer.build_upstream("/beer/category/cbdj/")
+        self.assertEqual(url, "https://beer.nsgztdfs.cc/category/cbdj/")
+        self.assertEqual(referer, "https://beer.nsgztdfs.cc/")
+        self.assertIn("text/html", content_type)
+        url, _, _ = beer.build_upstream("/beer/category/51djc/2/")
+        self.assertEqual(url, "https://beer.nsgztdfs.cc/category/51djc/2/")
+        url, _, _ = beer.build_upstream("/beer/category/yczq/")
+        self.assertEqual(url, "https://beer.nsgztdfs.cc/category/yczq/")
+        url, _, _ = beer.build_upstream("/beer/category/mrds/")
+        self.assertEqual(url, "https://beer.nsgztdfs.cc/category/mrds/")
+        url, referer, _ = beer.build_upstream("/beer/video/289276/")
+        self.assertEqual(url, "https://beer.nsgztdfs.cc/archives/289276/")
+        self.assertIn("/archives/289276/", referer)
+
+        for path, query in (
+            ("/beer/category/xsxy/", ""),
+            ("/beer/category/whhj/", ""),
+            ("/beer/category/cbdj/0/", ""),
+            ("/beer/category/cbdj/2/", "page=3"),
+            ("/beer/video/not-an-id/", ""),
+            ("/beer/search/test/", ""),
+            ("/beer/image?url=https%3A%2F%2Fevil.example%2Fa.jpg", ""),
+        ):
+            with self.assertRaises(hub51.Rejected):
+                beer.build_upstream(path, query)
+
+    def test_image_allowlist(self):
+        image_url = "https://pic.ksfwni.cn/upload/a.jpeg"
+        upstream, _, _ = hub51.build_image_upstream(
+            "url=" + urllib.parse.quote(image_url, safe=""),
+            upstream="https://beer.nsgztdfs.cc",
+            image_hosts=beer.IMAGE_HOSTS,
+        )
+        self.assertEqual(upstream, image_url)
+        with self.assertRaises(hub51.Rejected):
+            hub51.build_image_upstream(
+                "url=" + urllib.parse.quote("https://evil.example/a.jpg", safe=""),
+                image_hosts=beer.IMAGE_HOSTS,
+            )
+
+    def test_search_must_remain_disabled(self):
+        document = {
+            "version": 1,
+            "sites": [{
+                "key": "a18_beer",
+                "name": "51吃瓜",
+                "type": 3,
+                "api": "csp_TvSourceBeer",
+                "jar_path": "jar/tvsource-51hub-v7.jar",
+                "site": "https://beer.nsgztdfs.cc",
+                "relay_path": "beer",
+                "searchable": 1,
+                "review_status": "local_preview",
+                "categories": ["AI成人短剧"],
+            }],
+        }
+        with self.assertRaises(ValueError):
+            build.select_custom_sites(document, local_preview=True)
+        document["sites"][0]["searchable"] = 0
+        self.assertEqual(
+            len(build.select_custom_sites(document, local_preview=True)), 1
+        )
 
 
 if __name__ == "__main__":

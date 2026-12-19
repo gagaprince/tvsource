@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cms
 import common
 import crd91
+import beer
 import hub51
 import huangtao
 
@@ -89,7 +90,12 @@ class RelayRegistry:
 
 
 class CustomSiteRegistry:
-    MODULES = {"hub51": hub51, "huangtao": huangtao, "crd91": crd91}
+    MODULES = {
+        "hub51": hub51,
+        "huangtao": huangtao,
+        "crd91": crd91,
+        "beer": beer,
+    }
 
     def __init__(self, custom_sites_path):
         with open(custom_sites_path, encoding="utf-8") as handle:

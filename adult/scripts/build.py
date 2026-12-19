@@ -26,12 +26,15 @@ CUSTOM_APIS = {
     "a18_51hub": "csp_TvSource51Hub",
     "a18_huangtao": "csp_TvSourceHuangTao",
     "a18_91crdjai": "csp_TvSource91Crd",
+    "a18_beer": "csp_TvSourceBeer",
 }
 CUSTOM_RELAY_PATHS = {
     "a18_51hub": "hub51",
     "a18_huangtao": "huangtao",
     "a18_91crdjai": "crd91",
+    "a18_beer": "beer",
 }
+CUSTOM_SEARCH_OFF = {"a18_beer"}
 
 
 def validate_candidate(item):
@@ -220,6 +223,8 @@ def select_custom_sites(document, local_preview=False):
                 raise ValueError("%s category %s: %s" % (key, name, reason))
         if item.get("searchable") not in (0, 1):
             raise ValueError("%s: searchable must be 0 or 1" % key)
+        if key in CUSTOM_SEARCH_OFF and item.get("searchable") != 0:
+            raise ValueError("%s: search must remain disabled for mixed sites" % key)
         if local_preview:
             if item.get("review_status") not in ("local_preview", "reviewed"):
                 raise ValueError("%s: not approved for local preview" % key)
@@ -245,9 +250,9 @@ def render(
                 hub_base = custom_relay_origin.rstrip("/") + "/" + item.get(
                     "relay_path", CUSTOM_RELAY_PATHS[item["key"]]
                 )
-            elif item["key"] == "a18_huangtao":
+            elif item["key"] in ("a18_huangtao", "a18_beer"):
                 raise ValueError(
-                    "a18_huangtao requires --custom-relay-origin or --relay-base-url"
+                    "%s requires --custom-relay-origin or --relay-base-url" % item["key"]
                 )
             else:
                 hub_base = hub51_base_url or item["site"]

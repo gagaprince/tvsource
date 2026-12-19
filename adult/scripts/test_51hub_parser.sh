@@ -16,11 +16,13 @@ fi
 CLASS_DIR="$(mktemp -d "${TMPDIR:-/tmp}/hub51-test-classes.XXXXXX")"
 trap 'rm -rf "$CLASS_DIR"' EXIT
 
-find "$ROOT/adult/spider/src/main/java/com/tvsource/hub51" -name '*.java' -print0 |
+find "$ROOT/adult/spider/src/main/java/com/tvsource" -name '*.java' -print0 |
   xargs -0 "$JDK21_HOME/bin/javac" -source 8 -target 8 -encoding UTF-8 \
     -cp "$JSON_JAR" -d "$CLASS_DIR"
 "$JDK21_HOME/bin/javac" -source 8 -target 8 -encoding UTF-8 \
   -cp "$CLASS_DIR:$JSON_JAR" -d "$CLASS_DIR" \
-  "$ROOT/adult/spider/src/test/java/com/tvsource/hub51/Hub51ParserTest.java"
+  $(find "$ROOT/adult/spider/src/test/java/com/tvsource" -name '*ParserTest.java')
+"$JDK21_HOME/bin/java" -cp "$CLASS_DIR:$JSON_JAR" \
+  com.tvsource.beer.BeerParserTest
 "$JDK21_HOME/bin/java" -cp "$CLASS_DIR:$JSON_JAR" \
   com.tvsource.hub51.Hub51ParserTest "$@"
